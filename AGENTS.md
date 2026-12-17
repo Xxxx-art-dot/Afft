@@ -72,7 +72,8 @@ Rules:
 - Run Tailscale **only as the `music-tailscale` container in userspace-networking mode** (`TS_USERSPACE=true`). Do **not** install `tailscaled` on the host. Reason: the host forwards all traffic from Mysterium VPN clients (`10.182.0.0/16`, `FORWARD ... -j ACCEPT`); a kernel `tailscale0` interface + routes would let strangers' VPN traffic be routed toward the tailnet. Userspace mode creates no interface, no routes, no iptables rules and no DNS changes.
 - `--accept-dns=false`, no `--advertise-routes`, no `--advertise-exit-node`, no `--ssh`.
 - `tailscale serve` runs inside the container's own netstack, so it does not collide with nginx on host :443.
-- Auth key (`TS_AUTHKEY`) only in `.env`; tailnet ACLs restrict access to the owner's devices.
+- Auth key (`TS_AUTHKEY`) only in `.env`, **added by the owner personally** — agents never create, print or copy it; only check that it is set (`grep -c '^TS_AUTHKEY=tskey-' .env`). Tailnet ACLs restrict access to the owner's devices.
+- Song transfer uses **Taildrop**: `tailscale file get` inside `music-tailscale` into an inbox volume; files are then moved into the library. No SSH/FTP/SMB exposure for this.
 - Before risky steps, back up (config files, Navidrome data volume) and write down the rollback command.
 - After each deploy step, verify the **other** services still respond (e.g. `curl -sI localhost:5678`, `docker ps`).
 
@@ -84,7 +85,7 @@ Rules:
 - **Do not build Android on the server.** Android builds run on the developer machine / CI.
 - Heavy jobs (image builds, scans) — check `free -h` first; abort if available RAM < 600 MB.
 - Tailscale container: `128m` / `0.5` CPU.
-- **No local LLM** — there is no RAM for it. The DJ chat uses a remote LLM API (key in `.env`).
+- **No local LLM** — there is no RAM for it. The DJ chat uses the existing `ai-proxy` (see Features).
 
 ### 2.5 Secrets only in `.env`
 - All secrets (passwords, tokens, API keys, Navidrome admin creds, JWT secret, keystore passwords) live **only** in `.env` (server) or `android/local.properties` / `keystore.properties` (dev machine) — all git-ignored.
@@ -140,7 +141,9 @@ Vocal/stem separation (e.g. Demucs) is the heaviest workload on this server.
 - **Synced lyrics**: `.lrc` files stored next to the audio (Navidrome serves them via OpenSubsonic lyrics). Sources: LRCLIB first, then manual tap-to-sync editor in the app. Many Algerian songs (raï, chaâbi) won't be in LRCLIB — the manual path must be first-class.
 - **Karaoke**: instrumental stem + synced lyrics; stems stored as Opus under `data/stems/`, served by FastAPI with HTTP range support.
 - **Song memories**: notes, date, place, photos linked to a Navidrome song ID; stored in FastAPI SQLite + `data/memories/`. Private per user; included in backups.
-- **DJ chat (Algerian Darija)**: remote LLM via FastAPI (API key only in `.env`, never in the app). The persona speaks Algerian Darija (not MSA, not Moroccan Darija); the system prompt and a small set of example phrases live in `api/app/dj/` and are reviewed by the owner. The DJ may only use library data (song titles, play history, memories) the user has access to; it can queue songs, not delete anything.
+- **DJ chat (Algerian Darija)**: LLM calls go from FastAPI to the **existing `ai-proxy` (127.0.0.1:4000), used as-is**. `ai-proxy` is not a project container: never modify, restart, reconfigure, rebuild or reconnect it; read-only inspection only. Any credentials it needs live only in our `.env`; the app never talks to it directly.
+  - Language: the DJ **understands Algerian Darija in Arabic script and in Arabizi** (Latin letters + digits, e.g. `3`=ع, `7`=ح, `9`=ق, `5`=خ), and **always replies in Arabic script** (Algerian Darija, not MSA, not Moroccan). The app renders replies RTL.
+  - The persona speaks Algerian Darija (not MSA, not Moroccan Darija); the system prompt and a small set of example phrases live in `api/app/dj/` and are reviewed by the owner. The DJ may only use library data (song titles, play history, memories) the user has access to; it can queue songs, not delete anything.
 
 ## 5. Definition of done (per step)
 - Approved plan was followed, no scope creep.

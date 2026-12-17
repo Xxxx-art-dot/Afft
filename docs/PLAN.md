@@ -6,15 +6,19 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 - Vocal separation window: **01:00–06:00 UTC**, one song at a time.
 - Access: **Tailscale + `tailscale serve`**, no public domain, **nginx untouched**.
 - Tailscale runs as a userspace container (no host `tailscaled`) — see conflict check below.
-- Music source: owner's phone, about **[X] GB** (exact size still needed). Start with **20 test songs**.
-- MySQL backup user: `music_backup@localhost`, read-only, random password in `.env`, no restart.
+- Music source: owner's phone; total size **not known yet**. Start with **20 test songs**; plan storage once the size is known.
+- Song transfer: **Taildrop** (phone share menu → `music-tailscale` container inbox → `/srv/music`).
+- Tailscale: **userspace container** `music-tailscale`. Owner adds the auth key to `.env` as `TS_AUTHKEY` personally (agent never generates, reads out or prints it).
+- DJ chat LLM: the **existing `ai-proxy` on 127.0.0.1:4000, used as-is, never modified** (no config, restart, network or image changes). How our container reaches a host-loopback-only port is decided in Phase 8 after read-only inspection.
+- DJ language: **understands Algerian Darija in Arabic script and Arabizi (Latin + digits like 3, 7, 9); always replies in Arabic script.**
+- MySQL backup user: `music_backup@localhost`, read-only, random password in `.env`, no restart. **Done (step 0.2).**
 
 ## Phase 0 — Foundations
 - [x] 0.1 Repo, `AGENTS.md`, `docs/PLAN.md`, `.gitignore`, `.env.example`
 - [x] 0.2 **Backup script** `deploy/backup.sh` (MySQL, n8n data, CloudPanel config → `/root/backups/pre-change/<ts>/`, verify, keep 7) **+ create read-only MySQL user `music_backup@localhost`** (SQL shown to owner first; first backup made with CloudPanel master credentials, then switch to `music_backup`)
 - [ ] 0.3 Install `docker compose` plugin (package only, no Docker daemon restart)
 - [ ] 0.4 Tailscale container `music-tailscale` (userspace, `128m`), join tailnet, verify Mysterium/nginx/n8n unaffected
-- [ ] 0.5 Music folder `/srv/music` + transfer 20 test songs from the phone (proposed: Taildrop from the phone's share menu into an inbox, then move into `/srv/music`)
+- [ ] 0.5 Music folder `/srv/music` + transfer 20 test songs from the phone via Taildrop (`tailscale file get` inside the container into an inbox, then move into `/srv/music`)
 
 ## Phase 1 — Navidrome engine
 - [ ] 1.1 Compose: Navidrome pinned, `512m` / `1.0` CPU, library `:ro`, data volume, healthcheck, no public port
@@ -58,7 +62,7 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 - [ ] 7.3 "On this day" / memory resurfacing on the home screen
 
 ## Phase 8 — DJ chat in Algerian Darija
-- [ ] 8.1 Choose LLM provider (key in `.env`); draft Darija persona prompt + example phrases → owner reviews
+- [ ] 8.1 Read-only inspection of `ai-proxy` (API format, models, how to reach 127.0.0.1:4000 from our API without modifying it); draft Darija persona prompt + example phrases (Arabic-script replies; Arabizi + Arabic-script input) → owner reviews
 - [ ] 8.2 FastAPI `/dj/chat`: context = library, recent plays, memories; tools = search + queue songs only
 - [ ] 8.3 App: chat screen, "play this" actions from DJ replies
 - [ ] 8.4 Optional: short spoken DJ intros between songs (TTS) — only if a good Darija voice exists
@@ -81,9 +85,7 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 | Port 443 | nginx owns host :443/:8443; `tailscale serve` in userspace netstack listens only on the tailnet IP inside the container → **no conflict** |
 
 ## Open questions
-1. Exact music size (you wrote "[X] GB").
-2. Transfer of the 20 test songs: Taildrop (recommended), or something else?
-3. Tailscale: do you already have a tailnet? I'll need a **reusable or one-off auth key** placed in `.env` by you.
-4. DJ chat LLM: use the existing `ai-proxy` on 127.0.0.1:4000 (what is behind it?) or a separate API key? Darija in Arabic script, Latin (Arabizi), or both?
-5. Users: how many accounts? Android: sideload only? Min Android version?
-6. Git remote: local only or a private remote?
+1. Total music size (needed before importing beyond the 20 test songs).
+2. `TS_AUTHKEY` in `.env` — owner to add before step 0.4.
+3. Users: how many accounts? Android: sideload only? Min Android version?
+4. Git remote: local only or a private remote?
