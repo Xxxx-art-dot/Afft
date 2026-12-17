@@ -33,10 +33,8 @@ sealed interface SearchState {
 
 @OptIn(FlowPreview::class)
 @HiltViewModel
-class SearchViewModel @Inject constructor(
-    private val repository: SubsonicRepository
-) :
-    ViewModel() {
+class SearchViewModel
+    @Inject constructor(private val repository: SubsonicRepository) : ViewModel() {
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
