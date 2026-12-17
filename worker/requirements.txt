@@ -1,0 +1,8 @@
+# Pinned CPU-only Python dependencies (no PyTorch, no CUDA, no SciPy/Librosa).
+# Verified cp312 manylinux x86_64 wheels on PyPI (2026-12-17):
+#   numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+#     sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507
+#   onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl
+#     sha256:99e1074c4b2197accd5073052a465361be17b89c093b8ffb6e6bd8f986c52df8
+numpy==2.5.5
+onnxruntime==1.32.0

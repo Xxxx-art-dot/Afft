@@ -28,7 +28,7 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 - [x] 1.5 Measure RAM/CPU with 2 concurrent streams (2026-12-17: 2x raw MP3 12s: Navidrome peak working-set `15.77 MiB` / `512 MiB`, avg `0.4%` CPU; 2x Opus 128k `ffmpeg` transcode of 595s+411s tracks: completed in `22.82s` with `~19.14s` 2-`ffmpeg` overlap, peak working-set `43.43 MiB` / `512 MiB`, cgroup peak `77.28 MiB`, avg `100.1%` of `1.0` CPU cap / `228` throttles, `oom_kill=0`, swap `0`, min host `MemAvailable` `2083 MiB`, transcoding cache `18M` / `200MB`)
 
 ## Phase 2 — Vocal separation feasibility test (early, go/no-go for karaoke)
-- [ ] 2.1 Worker image (CPU-only), models: Demucs `htdemucs` (small `--segment`) vs. an ONNX MDX/UVR vocal model (lighter)
+- [x] 2.1 Worker image (CPU-only), models: Demucs `htdemucs` (small `--segment`) vs. an ONNX MDX/UVR vocal model (lighter) — chose pure `onnxruntime==1.32.0` + `numpy==2.5.5` + `UVR-MDX-NET-Inst_HQ_3.onnx` (no PyTorch/CUDA, SHA-256 verified, `music-worker:0.1.0`, `332 MB` content / `1.16 GB` unpacked, `profiles: ["worker"]`, `network_mode: "none"`, `10001:10001`, `cap_drop: ["ALL"]`, `read_only: true`, `ionice -c3` + `nice -n 19`, `--self-test` & daytime guard verified)
 - [ ] 2.2 **One song**, inside the 01:00–06:00 UTC window, limit `1536m` with `memswap = mem` (OOM kills only the container, never swaps the host). Record peak RAM (`docker stats` / cgroup `memory.peak`), duration, quality
 - [ ] 2.3 If OOM or too slow: retry next night with the lighter model / smaller segments; only raise the limit (max ~2 GB) if the host still keeps ≥ 600 MB free — owner decides
 - [ ] 2.4 Write results + final limit/model into AGENTS.md §2.4/§2.7

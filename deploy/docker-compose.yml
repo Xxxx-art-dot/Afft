@@ -63,6 +63,40 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  worker:
+    build:
+      context: ../worker
+      dockerfile: Dockerfile
+    image: music-worker:0.1.0
+    container_name: music-worker
+    profiles: ["worker"]
+    network_mode: "none"
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid,nodev
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      HOME: /tmp
+      SEPARATION_WINDOW_START: ${SEPARATION_WINDOW_START:-01:00}
+      SEPARATION_WINDOW_END: ${SEPARATION_WINDOW_END:-06:00}
+      SEPARATION_MIN_FREE_RAM_MB: ${SEPARATION_MIN_FREE_RAM_MB:-1536}
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+    volumes:
+      - ${MUSIC_LIBRARY_PATH:-/mnt/volume-us-4qg0s/music-project/library}:/music:ro
+      - /mnt/volume-us-4qg0s/music-project/stems:/stems:rw
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: 2.0
+    cpu_shares: 128
+    pids_limit: 64
+    restart: "no"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
 networks:
   music_net:
     name: music_net
