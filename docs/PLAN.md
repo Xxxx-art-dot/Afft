@@ -25,7 +25,7 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 - [x] 1.2 Start, create admin + owner accounts, scan the 20 songs
 - [x] 1.3 `tailscale serve` → `https://<host>.<tailnet>.ts.net/` → Navidrome; test from phone browser
 - [x] 1.4 Tuning (scan schedule, transcoding cache) + Navidrome data in backup script
-- [ ] 1.5 Measure RAM/CPU with 2 concurrent streams
+- [x] 1.5 Measure RAM/CPU with 2 concurrent streams (2026-12-17: 2x raw MP3 12s: Navidrome peak working-set `15.77 MiB` / `512 MiB`, avg `0.4%` CPU; 2x Opus 128k `ffmpeg` transcode of 595s+411s tracks: completed in `22.82s` with `~19.14s` 2-`ffmpeg` overlap, peak working-set `43.43 MiB` / `512 MiB`, cgroup peak `77.28 MiB`, avg `100.1%` of `1.0` CPU cap / `228` throttles, `oom_kill=0`, swap `0`, min host `MemAvailable` `2083 MiB`, transcoding cache `18M` / `200MB`)
 
 ## Phase 2 — Vocal separation feasibility test (early, go/no-go for karaoke)
 - [ ] 2.1 Worker image (CPU-only), models: Demucs `htdemucs` (small `--segment`) vs. an ONNX MDX/UVR vocal model (lighter)
