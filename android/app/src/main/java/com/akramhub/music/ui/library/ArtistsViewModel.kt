@@ -15,9 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class ArtistsViewModel @Inject constructor(
-    private val repository: SubsonicRepository
-) : ViewModel() {
+class ArtistsViewModel @Inject constructor(private val repository: SubsonicRepository) : ViewModel() {
     private val _state = MutableStateFlow<LoadState<List<SubsonicArtist>>>(LoadState.Loading)
     val state: StateFlow<LoadState<List<SubsonicArtist>>> = _state.asStateFlow()
 
