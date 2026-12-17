@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pre-change backup: MySQL (all DBs), n8n data, CloudPanel config.
+# Pre-change backup: MySQL (all DBs), n8n data, CloudPanel config, Navidrome data.
 # Read-only towards all services: nothing is stopped, restarted or modified.
 #
 # Usage:
@@ -63,8 +63,18 @@ sqlite3 "$CLP_DB" ".backup '$DEST/cloudpanel.sq3'"
 gzip "$DEST/cloudpanel.sq3"
 tar -czf "$DEST/etc_nginx_mysql.tar.gz" /etc/nginx /etc/mysql 2>/dev/null
 
+# --- 4. Navidrome data (online SQLite backup, excludes cache/) ---
+log "Navidrome data..."
+ND_VOL="$(docker volume inspect -f '{{.Mountpoint}}' music_navidrome-data 2>/dev/null || true)"
+[[ -n "$ND_VOL" && -f "$ND_VOL/navidrome.db" ]] || die "Navidrome DB not found in music_navidrome-data"
+sqlite3 "$ND_VOL/navidrome.db" ".timeout 5000" ".backup '$DEST/navidrome.db'"
+sqlite3 "file:${DEST}/navidrome.db?immutable=1" "PRAGMA integrity_check;" | grep -qx "ok" || die "navidrome.db integrity check failed"
+gzip "$DEST/navidrome.db"
+tar --exclude='./cache' --exclude='cache' --exclude='./navidrome.db*' --exclude='navidrome.db*' \
+  -czf "$DEST/navidrome_data.tar.gz" -C "$ND_VOL" .
+
 # --- verify ---
-for f in mysql.sql.gz n8n_data.tar.gz cloudpanel.sq3.gz etc_nginx_mysql.tar.gz; do
+for f in mysql.sql.gz n8n_data.tar.gz cloudpanel.sq3.gz etc_nginx_mysql.tar.gz navidrome.db.gz navidrome_data.tar.gz; do
   [[ -s "$DEST/$f" ]] || die "$f missing or empty"
   gzip -t "$DEST/$f" || die "$f corrupt"
 done

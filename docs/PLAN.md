@@ -24,7 +24,7 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 - [x] 1.1 Compose: Navidrome pinned, `512m` / `1.0` CPU, library `:ro`, data volume, healthcheck, no public port
 - [x] 1.2 Start, create admin + owner accounts, scan the 20 songs
 - [x] 1.3 `tailscale serve` → `https://<host>.<tailnet>.ts.net/` → Navidrome; test from phone browser
-- [ ] 1.4 Tuning (scan schedule, transcoding cache) + Navidrome data in backup script
+- [x] 1.4 Tuning (scan schedule, transcoding cache) + Navidrome data in backup script
 - [ ] 1.5 Measure RAM/CPU with 2 concurrent streams
 
 ## Phase 2 — Vocal separation feasibility test (early, go/no-go for karaoke)
