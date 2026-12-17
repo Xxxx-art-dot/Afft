@@ -29,7 +29,7 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 
 ## Phase 2 — Vocal separation feasibility test (early, go/no-go for karaoke)
 - [x] 2.1 Worker image (CPU-only), models: Demucs `htdemucs` (small `--segment`) vs. an ONNX MDX/UVR vocal model (lighter) — chose pure `onnxruntime==1.32.0` + `numpy==2.5.5` + `UVR-MDX-NET-Inst_HQ_3.onnx` (no PyTorch/CUDA, SHA-256 verified, `music-worker:0.1.0`, `332 MB` content / `1.16 GB` unpacked, `profiles: ["worker"]`, `network_mode: "none"`, `10001:10001`, `cap_drop: ["ALL"]`, `read_only: true`, `ionice -c3` + `nice -n 19`, `--self-test` & daytime guard verified)
-- [ ] 2.2 **One song**, inside the 01:00–06:00 UTC window, limit `1536m` with `memswap = mem` (OOM kills only the container, never swaps the host). Record peak RAM (`docker stats` / cgroup `memory.peak`), duration, quality
+- [x] 2.2 **One song**, inside the 01:00–06:00 UTC window, limit `1536m` with `memswap = mem` (OOM kills only the container, never swaps the host). Record peak RAM (`docker stats` / cgroup `memory.peak`), duration, quality — tested `P1Q1JvMiGaDz0WYpsRChJa` (daytime approved) with `UVR-MDX-NET-Inst_HQ_3.onnx` (`dim_f=3072`): hit `1536.0 MiB` cap at chunk 1 (`12.7s`, `ExitCode=137`, `OOMKilled=true`, single-frame ORT peak `1469.6 MiB`), `0.0 MiB` swap, `/tmp` `shmem` `0.09 MiB`, min host `MemAvailable` `852.3 MiB` -> `2362.4 MiB` post, zero host impact; proceeding to lighter model in 2.3
 - [ ] 2.3 If OOM or too slow: retry next night with the lighter model / smaller segments; only raise the limit (max ~2 GB) if the host still keeps ≥ 600 MB free — owner decides
 - [ ] 2.4 Write results + final limit/model into AGENTS.md §2.4/§2.7
 
