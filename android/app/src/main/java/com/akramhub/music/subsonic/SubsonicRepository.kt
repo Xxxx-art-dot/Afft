@@ -41,12 +41,12 @@ class DefaultSubsonicRepository @Inject constructor(
 ) : SubsonicRepository {
     override suspend fun getArtists(): Result<List<SubsonicArtist>> =
         withSession { session, token ->
-        client.getArtists(
-            baseUrl = session.serverUrl,
-            username = session.username,
-            token = token
-        )
-    }
+            client.getArtists(
+                baseUrl = session.serverUrl,
+                username = session.username,
+                token = token
+            )
+        }
 
     override suspend fun getArtist(artistId: String): Result<SubsonicArtistDetail> {
         if (artistId.isBlank()) {
