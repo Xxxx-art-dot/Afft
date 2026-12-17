@@ -1,5 +1,8 @@
 package com.akramhub.music.auth
 
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -9,9 +12,6 @@ import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Query
-import java.io.IOException
-import javax.inject.Inject
-import javax.inject.Singleton
 
 private interface SubsonicAndCompanionService {
     @GET("rest/ping.view")
@@ -36,8 +36,7 @@ private interface SubsonicAndCompanionService {
 class RetrofitAuthGateway @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val json: Json
-) :
-    AuthGateway {
+) : AuthGateway {
     override suspend fun pingNavidrome(
         baseUrl: String,
         username: String,

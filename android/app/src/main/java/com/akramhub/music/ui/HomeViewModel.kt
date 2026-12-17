@@ -4,13 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.akramhub.music.auth.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import javax.inject.Named
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
-import javax.inject.Named
 
 data class HomeUiState(
     val appTitle: String = "AKRAM HUB",
@@ -26,8 +26,7 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(
     @Named("appVersion") private val versionName: String,
     private val sessionRepository: SessionRepository
-) :
-    ViewModel() {
+) : ViewModel() {
     val uiState: StateFlow<HomeUiState> = sessionRepository.sessionFlow
         .map { session ->
             HomeUiState(

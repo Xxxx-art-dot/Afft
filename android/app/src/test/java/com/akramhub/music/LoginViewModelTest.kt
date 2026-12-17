@@ -20,8 +20,7 @@ private class FakeAuthGateway(
     var companionResult: Result<CompanionAuthMeResponse> = Result.success(
         CompanionAuthMeResponse(username = "akram", authenticated = true)
     )
-) :
-    AuthGateway {
+) : AuthGateway {
     var pingCalls: Int = 0
     var companionCalls: Int = 0
     var lastBaseUrl: String? = null

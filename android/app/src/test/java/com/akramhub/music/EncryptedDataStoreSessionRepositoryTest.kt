@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.akramhub.music.auth.CryptoCipher
 import com.akramhub.music.auth.EncryptedDataStoreSessionRepository
 import com.akramhub.music.auth.StoredSession
+import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -16,7 +17,6 @@ import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 private class XorTestCipher : CryptoCipher {
     override fun encrypt(plaintext: ByteArray): ByteArray = ByteArray(plaintext.size) { idx ->

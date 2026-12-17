@@ -4,22 +4,21 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import java.security.GeneralSecurityException
 import java.util.Base64
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 
 @Singleton
 class EncryptedDataStoreSessionRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
     private val cryptoCipher: CryptoCipher,
     private val json: Json
-) :
-    SessionRepository {
+) : SessionRepository {
     override val sessionFlow: Flow<StoredSession?> = dataStore.data.map { prefs ->
         val encoded = prefs[ENCRYPTED_SESSION_KEY] ?: return@map null
         decodeAndDecrypt(encoded)

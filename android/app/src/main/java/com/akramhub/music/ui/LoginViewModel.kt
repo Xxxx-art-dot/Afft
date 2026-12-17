@@ -9,12 +9,12 @@ import com.akramhub.music.auth.StoredSession
 import com.akramhub.music.auth.SubsonicAuth
 import com.akramhub.music.auth.UrlValidationResult
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class LoginUiState(
     val serverUrl: String = "",
@@ -30,8 +30,7 @@ data class LoginUiState(
 class LoginViewModel @Inject constructor(
     private val authGateway: AuthGateway,
     private val sessionRepository: SessionRepository
-) :
-    ViewModel() {
+) : ViewModel() {
     private val _uiState = MutableStateFlow(LoginUiState())
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
 
