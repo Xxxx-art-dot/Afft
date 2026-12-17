@@ -1,0 +1,38 @@
+# Secrets
+.env
+*.env
+!.env.example
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# Data / media
+data/
+music/
+*.mp3
+*.flac
+*.ogg
+*.opus
+*.m4a
+*.db
+*.sqlite
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Android / Gradle
+.gradle/
+build/
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
