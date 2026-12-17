@@ -52,6 +52,7 @@ Target dir: `/root/backups/pre-change/<YYYY-MM-DD_HHMM>/` (permissions `700`).
 - Verify: files exist, sizes > 0, `gzip -t` passes. Report the backup path in the step summary.
 - Keep the last 7 backups; check free disk first (`df -h /`) and abort if < 5 GB free.
 - Backups are never committed to git.
+- **Exemption:** commits that touch **only Markdown docs (`*.md`) inside `/root/music-project`** do not need a pre-change backup. Anything else (scripts, configs, `.env.example`, packages, containers, files outside the repo) still requires one.
 
 ### 2.3 Don't break running services
 This server is **shared** and already runs production workloads. Treat everything not created by this project as untouchable.
