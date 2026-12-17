@@ -80,7 +80,7 @@ Rules:
 
 ### 2.4 Resource budget (4 CPU, 4 GB RAM, ~2 GB actually free, swap already in use)
 - **Every new container must have a memory limit** (`mem_limit` + `memswap_limit` equal to it, so it can't push the host into swap) and a `cpus` limit — no exceptions, including one-off `docker run` jobs (`--memory`, `--memory-swap`, `--cpus`). A container without limits must not be started.
-  - Navidrome `512m` / `1.0` CPU; FastAPI `256m` / `0.5` CPU; vocal-separation worker `1536m` / `2.0` CPU (see 2.7). Any other new container: propose a limit in the plan.
+  - Navidrome `512m` / `1.0` CPU; FastAPI `256m` / `0.5` CPU; vocal-separation worker `1024m` / `2.0` CPU (see 2.7). Any other new container: propose a limit in the plan.
 - FastAPI: 1–2 Uvicorn workers max. No Celery/Redis/Postgres unless approved — use SQLite.
 - Navidrome: schedule full scans off-peak (`ND_SCANSCHEDULE`), keep transcoding cache small (`ND_TRANSCODINGCACHESIZE=200MB`), prefer Opus/MP3 transcodes at modest bitrates.
 - **Do not build Android on the server.** Android builds run on the developer machine / CI.
@@ -105,9 +105,9 @@ Rules:
 Vocal/stem separation (e.g. Demucs) is the heaviest workload on this server.
 - Runs **only between 01:00 and 06:00 server time (UTC)**. The job must check the time before each song and stop cleanly (no half-written output) when the window closes; unfinished songs stay queued for the next night.
 - **Strictly one song at a time**: single worker, a persistent queue (SQLite), plus a lock file (`flock`) so a second instance can never start. No parallel processing, no batch mode.
-- Runs in its own container with limits from 2.4 (`1536m`, `2.0` CPU — **provisional**, the final value comes from the one-song test in PLAN Phase 2 and must leave ≥ 600 MB free for the rest of the host), CPU-only, under `nice -n 19` / `ionice -c3`, model threads capped (e.g. `OMP_NUM_THREADS=2`). If the container is OOM-killed, mark the song failed and do not retry it automatically that night.
+- Runs in its own container with limits from 2.4 (`1024m` with `memswap_limit = 1024m`, `2.0` CPU — finalized from Phase 2 one-song benchmark using CPU-only `onnxruntime` + `UVR_MDXNET_1_9703.onnx`, `dim_f=2048`, `primary_stem=Vocals`, measured `815.8 MiB` cgroup peak / `780.2 MiB` working-set in `90.5s` on a `180s` track, leaving > 1.5 GiB free on the host), under `nice -n 19` / `ionice -c3`, model threads capped (`OMP_NUM_THREADS=2`). If the container is OOM-killed, mark the song failed and do not retry it automatically that night.
 - This applies to tests too: the first test song also runs inside the night window unless the user explicitly approves a daytime run.
-- Before each song: if available RAM < 1.5 GB or n8n/MySQL is unhealthy, skip and retry later.
+- Before each song: if available RAM < 1280 MB (`SEPARATION_MIN_FREE_RAM_MB=1280`) or n8n/MySQL is unhealthy, skip and retry later.
 - Never triggered on request during the day; the API/app only *queues* songs. Manual daytime runs require user approval.
 - Outputs written to a separate directory, never over the original files in the library.
 

@@ -81,14 +81,14 @@ services:
       HOME: /tmp
       SEPARATION_WINDOW_START: ${SEPARATION_WINDOW_START:-01:00}
       SEPARATION_WINDOW_END: ${SEPARATION_WINDOW_END:-06:00}
-      SEPARATION_MIN_FREE_RAM_MB: ${SEPARATION_MIN_FREE_RAM_MB:-1536}
+      SEPARATION_MIN_FREE_RAM_MB: ${SEPARATION_MIN_FREE_RAM_MB:-1280}
       OMP_NUM_THREADS: "2"
       OPENBLAS_NUM_THREADS: "2"
     volumes:
       - ${MUSIC_LIBRARY_PATH:-/mnt/volume-us-4qg0s/music-project/library}:/music:ro
       - /mnt/volume-us-4qg0s/music-project/stems:/stems:rw
-    mem_limit: 1536m
-    memswap_limit: 1536m
+    mem_limit: 1024m
+    memswap_limit: 1024m
     cpus: 2.0
     cpu_shares: 128
     pids_limit: 64
