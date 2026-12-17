@@ -1,55 +1,89 @@
 # Phased Plan — Private Music Project
 
-Status: **DRAFT — awaiting approval.** Each step = one plan → approval → implement → verify → commit.
+Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2.2) → implement → verify → commit.
+
+## Decisions so far
+- Vocal separation window: **01:00–06:00 UTC**, one song at a time.
+- Access: **Tailscale + `tailscale serve`**, no public domain, **nginx untouched**.
+- Tailscale runs as a userspace container (no host `tailscaled`) — see conflict check below.
+- Music source: owner's phone, about **[X] GB** (exact size still needed). Start with **20 test songs**.
+- MySQL backup user: `music_backup@localhost`, read-only, random password in `.env`, no restart.
 
 ## Phase 0 — Foundations
-- [x] 0.1 Create repo, `AGENTS.md`, `docs/PLAN.md`, `.gitignore`, `.env.example` (this commit)
-- [ ] 0.2 Confirm open decisions (see bottom), record them in this file
-- [ ] 0.3 Install `docker compose` plugin (package only, no daemon restart) — *needs approval*
-- [ ] 0.4 Decide music library location (e.g. `/srv/music`), create dir, check disk (44 GB free)
+- [x] 0.1 Repo, `AGENTS.md`, `docs/PLAN.md`, `.gitignore`, `.env.example`
+- [ ] 0.2 **Backup script** `deploy/backup.sh` (MySQL, n8n data, CloudPanel config → `/root/backups/pre-change/<ts>/`, verify, keep 7) **+ create read-only MySQL user `music_backup@localhost`** (SQL shown to owner first; first backup made with CloudPanel master credentials, then switch to `music_backup`)
+- [ ] 0.3 Install `docker compose` plugin (package only, no Docker daemon restart)
+- [ ] 0.4 Tailscale container `music-tailscale` (userspace, `128m`), join tailnet, verify Mysterium/nginx/n8n unaffected
+- [ ] 0.5 Music folder `/srv/music` + transfer 20 test songs from the phone (proposed: Taildrop from the phone's share menu into an inbox, then move into `/srv/music`)
 
-## Phase 1 — Navidrome engine (server)
-- [ ] 1.1 `deploy/docker-compose.yml` with Navidrome only: pinned image, `127.0.0.1:4533`, library mounted `:ro`, data volume, `mem_limit 512m`, `cpus 1.0`, healthcheck
-- [ ] 1.2 Start it (`docker compose -p music up -d`), create admin user, first scan with a small test library; verify n8n & nginx still respond
-- [ ] 1.3 Nginx vhost (new file / CloudPanel site) for `music.<domain>` → 127.0.0.1:4533, TLS (Let's Encrypt); `nginx -t` + reload
-- [ ] 1.4 Tune: scan schedule, transcoding cache, user accounts; backup script for Navidrome data volume
-- [ ] 1.5 Measure RAM/CPU under 2 concurrent streams; adjust limits
+## Phase 1 — Navidrome engine
+- [ ] 1.1 Compose: Navidrome pinned, `512m` / `1.0` CPU, library `:ro`, data volume, healthcheck, no public port
+- [ ] 1.2 Start, create admin + owner accounts, scan the 20 songs
+- [ ] 1.3 `tailscale serve` → `https://<host>.<tailnet>.ts.net/` → Navidrome; test from phone browser
+- [ ] 1.4 Tuning (scan schedule, transcoding cache) + Navidrome data in backup script
+- [ ] 1.5 Measure RAM/CPU with 2 concurrent streams
 
-## Phase 2 — FastAPI companion service
-- [ ] 2.1 Skeleton: `api/` with pyproject, settings from env, `/health`, ruff + pytest, Dockerfile (slim, non-root)
-- [ ] 2.2 Add to compose: `127.0.0.1:8010`, `mem_limit 256m`, shared internal network with Navidrome
-- [ ] 2.3 Auth: validate users against Navidrome (Subsonic `ping` with user creds) — no separate user DB
-- [ ] 2.4 Feature 1 (to be confirmed, e.g. upload/ingest music into library + trigger scan)
-- [ ] 2.5 Feature 2 (to be confirmed, e.g. app config/version endpoint, lyrics/metadata helper)
-- [ ] 2.6 Expose under `music.<domain>/api/` via nginx; rate limiting
+## Phase 2 — Vocal separation feasibility test (early, go/no-go for karaoke)
+- [ ] 2.1 Worker image (CPU-only), models: Demucs `htdemucs` (small `--segment`) vs. an ONNX MDX/UVR vocal model (lighter)
+- [ ] 2.2 **One song**, inside the 01:00–06:00 UTC window, limit `1536m` with `memswap = mem` (OOM kills only the container, never swaps the host). Record peak RAM (`docker stats` / cgroup `memory.peak`), duration, quality
+- [ ] 2.3 If OOM or too slow: retry next night with the lighter model / smaller segments; only raise the limit (max ~2 GB) if the host still keeps ≥ 600 MB free — owner decides
+- [ ] 2.4 Write results + final limit/model into AGENTS.md §2.4/§2.7
 
-## Phase 3 — Android app MVP (built on dev machine)
-- [ ] 3.1 Project skeleton: Compose, M3, Hilt, version catalog, ktlint, CI build
-- [ ] 3.2 Login screen: server URL + user/password, Subsonic token auth, secure storage
-- [ ] 3.3 Subsonic client (Retrofit): artists, albums, album detail, search
-- [ ] 3.4 Library UI: Home / Albums / Artists / Search
-- [ ] 3.5 Playback: Media3 ExoPlayer + MediaSessionService, notification, lock-screen controls, queue
-- [ ] 3.6 Mini-player + Now Playing screen
-- [ ] 3.7 Signed release APK (keystore off-repo), install on device
+## Phase 3 — FastAPI companion
+- [ ] 3.1 Skeleton: settings, `/health`, ruff + pytest, slim non-root Dockerfile, `256m` / `0.5` CPU
+- [ ] 3.2 Auth via Navidrome (Subsonic `ping` with the user's creds), no separate user DB
+- [ ] 3.3 `tailscale serve` path `/api` → FastAPI
+- [ ] 3.4 Ingest endpoint (upload song → `/srv/music` → trigger Navidrome scan)
 
-## Phase 4 — Android features
-- [ ] 4.1 Playlists & favorites (star/unstar)
-- [ ] 4.2 Offline downloads (Room + WorkManager), storage limits
-- [ ] 4.3 Bitrate/format settings (Wi-Fi vs mobile), gapless
-- [ ] 4.4 Integrate FastAPI features (from 2.4/2.5)
-- [ ] 4.5 Android Auto (optional)
+## Phase 4 — Android app MVP (built on dev machine)
+- [ ] 4.1 Skeleton: Compose, M3, Hilt, version catalog, ktlint, CI build
+- [ ] 4.2 Login: server URL (`*.ts.net`) + user/password, Subsonic token auth, secure storage
+- [ ] 4.3 Subsonic client: artists, albums, search
+- [ ] 4.4 Library UI + Media3 playback service, notification, lock screen, queue
+- [ ] 4.5 Mini-player + Now Playing; signed APK (keystore off-repo), sideload
 
-## Phase 5 — Hardening & ops
-- [ ] 5.1 Automated backups (Navidrome DB + API SQLite) with retention; test restore
-- [ ] 5.2 fail2ban jail for Navidrome login, security headers
-- [ ] 5.3 Monitoring: healthchecks + optional n8n alert workflow (read-only use of existing n8n)
-- [ ] 5.4 Update procedure: pin bump → backup → pull → up → verify → rollback notes
-- [ ] 5.5 README: setup, operations, recovery
+## Phase 5 — Synced lyrics
+- [ ] 5.1 FastAPI: fetch from LRCLIB, store `.lrc` next to the audio, Navidrome rescan
+- [ ] 5.2 App: synced lyrics view (auto-scroll, tap line to seek), Arabic RTL + Latin
+- [ ] 5.3 App: manual tap-to-sync editor for songs LRCLIB doesn't have → saved via FastAPI
 
-## Open decisions (need your answers before Phase 1)
-1. **Domain** for the service (e.g. `music.example.com`)? Or use existing `*.sslip.io`?
-2. **Music library**: where is it now, roughly how big, and how does it get to the server (rsync / upload via FastAPI / both)?
-3. **FastAPI purpose**: which features exactly? (suggested: upload/ingest + rescan, app config)
-4. **Users**: how many accounts?
-5. **Android**: personal sideload only, or Play Store (internal track)? Min Android version?
-6. **Git remote**: local only, or push to a private GitHub/Gitea repo?
+## Phase 6 — Karaoke
+- [ ] 6.1 Separation queue in FastAPI (SQLite) + worker runs nightly, one song at a time (§2.7)
+- [ ] 6.2 Stems stored as Opus in `data/stems/`, streamed by FastAPI with range support
+- [ ] 6.3 App: karaoke mode — instrumental + big synced lyrics, "queue for karaoke" button, optional guide-vocal volume
+
+## Phase 7 — Song memories
+- [ ] 7.1 FastAPI: memories CRUD (note, date, place, photos) per song + user; data in backups
+- [ ] 7.2 App: add/view memories from Now Playing and song details
+- [ ] 7.3 "On this day" / memory resurfacing on the home screen
+
+## Phase 8 — DJ chat in Algerian Darija
+- [ ] 8.1 Choose LLM provider (key in `.env`); draft Darija persona prompt + example phrases → owner reviews
+- [ ] 8.2 FastAPI `/dj/chat`: context = library, recent plays, memories; tools = search + queue songs only
+- [ ] 8.3 App: chat screen, "play this" actions from DJ replies
+- [ ] 8.4 Optional: short spoken DJ intros between songs (TTS) — only if a good Darija voice exists
+
+## Phase 9 — Hardening & ops
+- [ ] 9.1 Nightly backups of Navidrome DB, API SQLite, memories, lyrics; test restore
+- [ ] 9.2 Tailnet ACLs (only owner's devices), Navidrome login rate limit
+- [ ] 9.3 Monitoring: healthchecks + optional n8n alert (n8n change → ask first)
+- [ ] 9.4 Update procedure (pin bump → backup → pull → up → verify → rollback)
+- [ ] 9.5 README: setup, operations, recovery
+
+## Tailscale ↔ Mysterium conflict check (read-only, 2026-12-17)
+| Check | Result |
+|---|---|
+| IP ranges | Mysterium uses `10.182.1.0/24`, `10.182.2.0/24`; Tailscale uses `100.64.0.0/10` → **no overlap** |
+| Policy routing | No custom `ip rule`s from Mysterium; no `100.x` routes → no clash with Tailscale table 52 |
+| DNS | Mysterium redirects its clients' DNS to :11253; host uses systemd-resolved → avoid by `--accept-dns=false` |
+| UDP ports | Mysterium uses random high ports; Tailscale 41641 free; ufw active, but Tailscale works via outbound NAT traversal/DERP without opening ports |
+| **Forwarding risk** | `FORWARD -s 10.182.x.0/24 -j ACCEPT` → with a host `tailscale0` interface, VPN customers' traffic could be routed toward the tailnet. **Mitigation: userspace-mode container** (no interface, no routes, no iptables) |
+| Port 443 | nginx owns host :443/:8443; `tailscale serve` in userspace netstack listens only on the tailnet IP inside the container → **no conflict** |
+
+## Open questions
+1. Exact music size (you wrote "[X] GB").
+2. Transfer of the 20 test songs: Taildrop (recommended), or something else?
+3. Tailscale: do you already have a tailnet? I'll need a **reusable or one-off auth key** placed in `.env` by you.
+4. DJ chat LLM: use the existing `ai-proxy` on 127.0.0.1:4000 (what is behind it?) or a separate API key? Darija in Arabic script, Latin (Arabizi), or both?
+5. Users: how many accounts? Android: sideload only? Min Android version?
+6. Git remote: local only or a private remote?
