@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=75.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "music-companion-api"
+version = "0.1.0"
+description = "Companion FastAPI service for the private music server"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.168.1",
+    "httpx==0.29.0",
+    "pydantic-settings==2.16.4",
+    "uvicorn==0.58.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy==2.5.0",
+    "pytest==9.2.0",
+    "ruff==0.17.7",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_configs = true

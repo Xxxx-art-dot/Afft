@@ -34,7 +34,7 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 - [x] 2.4 Write results + final limit/model into AGENTS.md §2.4/§2.7 (finalized `UVR_MDXNET_1_9703.onnx`, `1024m` / `2.0` CPU, `SEPARATION_MIN_FREE_RAM_MB=1280`)
 
 ## Phase 3 — FastAPI companion
-- [ ] 3.1 Skeleton: settings, `/health`, ruff + pytest, slim non-root Dockerfile, `256m` / `0.5` CPU
+- [x] 3.1 Skeleton: settings, `/health`, ruff + pytest, slim non-root Dockerfile, `256m` / `0.5` CPU (`music-api:0.1.0` `55.6MB` content / `231MB` disk, `10002:10002`, `read_only: true`, `ruff` + `mypy` + `pytest` pass, `/health` healthy on `music_net`)
 - [ ] 3.2 Auth via Navidrome (Subsonic `ping` with the user's creds), no separate user DB
 - [ ] 3.3 `tailscale serve` path `/api` → FastAPI
 - [ ] 3.4 Ingest endpoint (upload song → `/srv/music` → trigger Navidrome scan)

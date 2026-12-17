@@ -63,6 +63,42 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  api:
+    build:
+      context: ../api
+      dockerfile: Dockerfile
+    image: music-api:0.1.0
+    container_name: music-api
+    user: "10002:10002"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      HOME: /tmp
+      API_SECRET_KEY: ${API_SECRET_KEY}
+      API_NAVIDROME_URL: ${API_NAVIDROME_URL:-http://music-navidrome:4533}
+      API_WORKERS: ${API_WORKERS:-1}
+    networks: [music_net]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    depends_on:
+      navidrome:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health', timeout=3).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
   worker:
     build:
       context: ../worker

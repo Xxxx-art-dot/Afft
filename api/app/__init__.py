@@ -1,0 +1,1 @@
+"""Companion FastAPI service package."""
