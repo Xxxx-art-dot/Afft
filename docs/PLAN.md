@@ -18,7 +18,7 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 - [x] 0.2 **Backup script** `deploy/backup.sh` (MySQL, n8n data, CloudPanel config → `/root/backups/pre-change/<ts>/`, verify, keep 7) **+ create read-only MySQL user `music_backup@localhost`** (SQL shown to owner first; first backup made with CloudPanel master credentials, then switch to `music_backup`)
 - [x] 0.3 Install `docker compose` — Ubuntu package `docker-compose-v2` 2.40.3 (matches Ubuntu `docker.io`), no daemon restart
 - [x] 0.4 Tailscale container `music-tailscale` (userspace, `128m`), join tailnet, verify Mysterium/nginx/n8n unaffected
-- [ ] 0.5 Music folder `/srv/music` + transfer 20 test songs from the phone via Taildrop (`tailscale file get` inside the container into an inbox, then move into `/srv/music`)
+- [x] 0.5 Storage on 98 GB volume `/mnt/volume-us-4qg0s/music-project/{library,inbox,stems,memories}` (`/etc/fstab` UUID with `nofail`) + Taildrop `/inbox` bind mount in `music-tailscale` (phone join & 20 test songs transfer pending owner)
 
 ## Phase 1 — Navidrome engine
 - [ ] 1.1 Compose: Navidrome pinned, `512m` / `1.0` CPU, library `:ro`, data volume, healthcheck, no public port

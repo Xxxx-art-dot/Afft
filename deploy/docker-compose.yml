@@ -16,6 +16,7 @@ services:
       TS_LOCAL_ADDR_PORT: 127.0.0.1:9002
     volumes:
       - ts-state:/var/lib/tailscale
+      - /mnt/volume-us-4qg0s/music-project/inbox:/inbox
     networks: [music_net]
     mem_limit: 128m
     memswap_limit: 128m
