@@ -12,6 +12,10 @@ import com.akramhub.music.auth.CryptoCipher
 import com.akramhub.music.auth.EncryptedDataStoreSessionRepository
 import com.akramhub.music.auth.RetrofitAuthGateway
 import com.akramhub.music.auth.SessionRepository
+import com.akramhub.music.subsonic.DefaultSubsonicRepository
+import com.akramhub.music.subsonic.RetrofitSubsonicClient
+import com.akramhub.music.subsonic.SubsonicClient
+import com.akramhub.music.subsonic.SubsonicRepository
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -68,4 +72,16 @@ abstract class AuthBindingsModule {
     @Binds
     @Singleton
     abstract fun bindSessionRepository(impl: EncryptedDataStoreSessionRepository): SessionRepository
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class SubsonicBindingsModule {
+    @Binds
+    @Singleton
+    abstract fun bindSubsonicClient(impl: RetrofitSubsonicClient): SubsonicClient
+
+    @Binds
+    @Singleton
+    abstract fun bindSubsonicRepository(impl: DefaultSubsonicRepository): SubsonicRepository
 }
