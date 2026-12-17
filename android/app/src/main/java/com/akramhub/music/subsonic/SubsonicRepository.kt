@@ -32,6 +32,12 @@ interface SubsonicRepository {
     ): Result<SubsonicSearchResult>
 
     suspend fun getCoverArtUrl(coverArtId: String?, size: Int? = null): String?
+
+    suspend fun getStreamUrl(
+        songId: String?,
+        maxBitRate: Int? = null,
+        format: String? = null
+    ): String?
 }
 
 @Singleton
@@ -128,6 +134,20 @@ class DefaultSubsonicRepository @Inject constructor(
             token = token,
             coverArtId = coverArtId,
             size = size
+        )
+    }
+
+    override suspend fun getStreamUrl(songId: String?, maxBitRate: Int?, format: String?): String? {
+        if (songId.isNullOrBlank()) return null
+        val session = sessionRepository.sessionFlow.first() ?: return null
+        val token = SubsonicAuth.createToken(session.password)
+        return SubsonicUrlBuilder.streamUrl(
+            baseUrl = session.serverUrl,
+            username = session.username,
+            token = token,
+            songId = songId,
+            maxBitRate = maxBitRate,
+            format = format
         )
     }
 

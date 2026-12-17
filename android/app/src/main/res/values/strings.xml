@@ -56,4 +56,14 @@
     <string name="search_section_artists">Artists</string>
     <string name="search_section_albums">Albums</string>
     <string name="search_section_songs">Songs</string>
+
+    <string name="player_now_playing">Now playing</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_skip_next">Next track</string>
+    <string name="player_skip_previous">Previous track</string>
+    <string name="player_collapse">Collapse player</string>
+    <string name="player_unknown_artist">Unknown artist</string>
+    <string name="player_nothing_playing">Nothing playing right now</string>
+    <string name="player_queue_position">Track %1$d of %2$d</string>
 </resources>

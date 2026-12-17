@@ -7,6 +7,7 @@ object LibraryRoutes {
     const val ALBUMS = "albums"
     const val SEARCH = "search"
     const val ACCOUNT = "account"
+    const val NOW_PLAYING = "now_playing"
 
     const val ARG_ARTIST_ID = "artistId"
     const val ARG_ALBUM_ID = "albumId"

@@ -96,4 +96,82 @@ class SubsonicUrlBuilderTest {
             )
         )
     }
+
+    @Test
+    fun buildsStreamUrlWithAuthAndOptionalTranscodeParams() {
+        val token = SubsonicToken(salt = "salt99", token = "cafebabe")
+        val url = SubsonicUrlBuilder.streamUrl(
+            baseUrl = "https://music.tail77353b.ts.net/",
+            username = "akram",
+            token = token,
+            songId = " sg-42 ",
+            maxBitRate = 128,
+            format = " opus "
+        )
+
+        val parsed = requireNotNull(url).toHttpUrl()
+        assertEquals("https", parsed.scheme)
+        assertEquals("music.tail77353b.ts.net", parsed.host)
+        assertEquals(listOf("rest", "stream.view"), parsed.pathSegments)
+        assertEquals("sg-42", parsed.queryParameter("id"))
+        assertEquals("128", parsed.queryParameter("maxBitRate"))
+        assertEquals("opus", parsed.queryParameter("format"))
+        assertEquals("akram", parsed.queryParameter("u"))
+        assertEquals("cafebabe", parsed.queryParameter("t"))
+        assertEquals("salt99", parsed.queryParameter("s"))
+        assertEquals(SubsonicAuth.API_VERSION, parsed.queryParameter("v"))
+        assertEquals(SubsonicAuth.CLIENT_NAME, parsed.queryParameter("c"))
+        assertNull(parsed.queryParameter("f"))
+    }
+
+    @Test
+    fun omitsInvalidStreamOptionsAndReturnsNullForBlankIdOrInvalidUrl() {
+        val token = SubsonicToken(salt = "s", token = "t")
+
+        val minimal = SubsonicUrlBuilder.streamUrl(
+            baseUrl = "https://music.tail77353b.ts.net",
+            username = "akram",
+            token = token,
+            songId = "sg-1",
+            maxBitRate = 0,
+            format = "   "
+        )
+        val parsed = requireNotNull(minimal).toHttpUrl()
+        assertNull(parsed.queryParameter("maxBitRate"))
+        assertNull(parsed.queryParameter("format"))
+
+        val negativeBitRate = SubsonicUrlBuilder.streamUrl(
+            baseUrl = "https://music.tail77353b.ts.net",
+            username = "akram",
+            token = token,
+            songId = "sg-1",
+            maxBitRate = -64
+        )
+        assertNull(requireNotNull(negativeBitRate).toHttpUrl().queryParameter("maxBitRate"))
+
+        assertNull(
+            SubsonicUrlBuilder.streamUrl(
+                baseUrl = "https://music.tail77353b.ts.net",
+                username = "akram",
+                token = token,
+                songId = "   "
+            )
+        )
+        assertNull(
+            SubsonicUrlBuilder.streamUrl(
+                baseUrl = "https://music.tail77353b.ts.net",
+                username = "akram",
+                token = token,
+                songId = null
+            )
+        )
+        assertNull(
+            SubsonicUrlBuilder.streamUrl(
+                baseUrl = "not-a-valid-url",
+                username = "akram",
+                token = token,
+                songId = "sg-1"
+            )
+        )
+    }
 }

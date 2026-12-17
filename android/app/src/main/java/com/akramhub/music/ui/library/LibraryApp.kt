@@ -1,5 +1,11 @@
 package com.akramhub.music.ui.library
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
@@ -15,10 +21,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -29,10 +41,13 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.akramhub.music.R
+import com.akramhub.music.playback.PlaybackState
 import com.akramhub.music.ui.HomeScreen
 import com.akramhub.music.ui.HomeUiState
 import com.akramhub.music.ui.common.CoverArtViewModel
 import com.akramhub.music.ui.common.LocalCoverArtUrlResolver
+import com.akramhub.music.ui.player.MiniPlayerBar
+import com.akramhub.music.ui.player.NowPlayingScreen
 
 private data class TopLevelTab(val route: String, val labelRes: Int, val icon: ImageVector)
 
@@ -45,33 +60,50 @@ private val topLevelTabs = listOf(
 @Composable
 fun LibraryApp(
     homeState: HomeUiState,
+    playbackState: PlaybackState,
     onSignOut: () -> Unit,
     onTrackSelected: OnTrackSelected,
+    onTogglePlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
     coverArtViewModel: CoverArtViewModel = hiltViewModel()
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val isNowPlaying = currentDestination?.route == LibraryRoutes.NOW_PLAYING
     val showBottomBar = topLevelTabs.any { tab ->
         currentDestination?.hierarchy?.any { it.route == tab.route } == true
     }
+    val showMiniPlayer = playbackState.isActive && !isNowPlaying
+    val handleTrackSelected = rememberTrackSelectionWithNotificationPrompt(onTrackSelected)
 
     CompositionLocalProvider(LocalCoverArtUrlResolver provides coverArtViewModel.resolver) {
         Scaffold(
             modifier = modifier,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                if (showBottomBar) {
-                    NavigationBar {
-                        topLevelTabs.forEach { tab ->
-                            val selected = currentDestination?.hierarchy
-                                ?.any { it.route == tab.route } == true
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { navController.navigateToTab(tab.route) },
-                                icon = { Icon(imageVector = tab.icon, contentDescription = null) },
-                                label = { Text(text = stringResource(tab.labelRes)) }
+                if (showMiniPlayer || showBottomBar) {
+                    Column {
+                        if (showMiniPlayer) {
+                            MiniPlayerBar(
+                                state = playbackState,
+                                onOpenNowPlaying = {
+                                    navController.navigate(LibraryRoutes.NOW_PLAYING) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onTogglePlayPause = onTogglePlayPause,
+                                onSkipNext = onSkipNext,
+                                includeNavigationBarPadding = !showBottomBar
+                            )
+                        }
+                        if (showBottomBar) {
+                            LibraryNavigationBar(
+                                currentDestination = currentDestination,
+                                onSelectTab = { navController.navigateToTab(it) }
                             )
                         }
                     }
@@ -81,8 +113,13 @@ fun LibraryApp(
             LibraryNavHost(
                 navController = navController,
                 homeState = homeState,
+                playbackState = playbackState,
                 onSignOut = onSignOut,
-                onTrackSelected = onTrackSelected,
+                onTrackSelected = handleTrackSelected,
+                onTogglePlayPause = onTogglePlayPause,
+                onSkipNext = onSkipNext,
+                onSkipPrevious = onSkipPrevious,
+                onSeekTo = onSeekTo,
                 modifier = Modifier
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding)
@@ -92,11 +129,58 @@ fun LibraryApp(
 }
 
 @Composable
+private fun rememberTrackSelectionWithNotificationPrompt(
+    onTrackSelected: OnTrackSelected
+): OnTrackSelected {
+    val context = LocalContext.current
+    var prompted by rememberSaveable { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {}
+    return { song, queue ->
+        if (!prompted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            prompted = true
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        onTrackSelected(song, queue)
+    }
+}
+
+@Composable
+private fun LibraryNavigationBar(
+    currentDestination: NavDestination?,
+    onSelectTab: (String) -> Unit
+) {
+    NavigationBar {
+        topLevelTabs.forEach { tab ->
+            val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
+            NavigationBarItem(
+                selected = selected,
+                onClick = { onSelectTab(tab.route) },
+                icon = { Icon(imageVector = tab.icon, contentDescription = null) },
+                label = { Text(text = stringResource(tab.labelRes)) }
+            )
+        }
+    }
+}
+
+@Composable
 private fun LibraryNavHost(
     navController: NavHostController,
     homeState: HomeUiState,
+    playbackState: PlaybackState,
     onSignOut: () -> Unit,
     onTrackSelected: OnTrackSelected,
+    onTogglePlayPause: () -> Unit,
+    onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val openAccount: () -> Unit = {
@@ -154,6 +238,16 @@ private fun LibraryNavHost(
                 state = homeState,
                 onSignOut = onSignOut,
                 onNavigateBack = { navController.popBackStack() }
+            )
+        }
+        composable(LibraryRoutes.NOW_PLAYING) {
+            NowPlayingScreen(
+                state = playbackState,
+                onNavigateBack = { navController.popBackStack() },
+                onTogglePlayPause = onTogglePlayPause,
+                onSkipNext = onSkipNext,
+                onSkipPrevious = onSkipPrevious,
+                onSeekTo = onSeekTo
             )
         }
     }

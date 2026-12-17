@@ -130,6 +130,7 @@ class SubsonicRepositoryTest {
         assertTrue(repo.getAlbum("al-1").exceptionOrNull() is SubsonicException.NotAuthenticated)
         assertTrue(repo.search3("hasni").exceptionOrNull() is SubsonicException.NotAuthenticated)
         assertNull(repo.getCoverArtUrl("al-1", size = 300))
+        assertNull(repo.getStreamUrl("sg-1"))
         assertTrue(client.recordedTokens.isEmpty())
     }
 
@@ -194,5 +195,36 @@ class SubsonicRepositoryTest {
         assertNotEquals(firstSalt, secondSalt)
         assertNull(repo.getCoverArtUrl(null))
         assertNull(repo.getCoverArtUrl("  "))
+    }
+
+    @Test
+    fun buildsStreamUrlFromStoredSessionWithPerRequestToken() = runTest {
+        val client = FakeSubsonicClient()
+        val repo = DefaultSubsonicRepository(client, FakeSessionRepository(sampleSession))
+
+        val first = requireNotNull(
+            repo.getStreamUrl("sg-7", maxBitRate = 192, format = "mp3")
+        ).toHttpUrl()
+        val second = requireNotNull(repo.getStreamUrl("sg-7")).toHttpUrl()
+
+        assertEquals(listOf("rest", "stream.view"), first.pathSegments)
+        assertEquals("sg-7", first.queryParameter("id"))
+        assertEquals("192", first.queryParameter("maxBitRate"))
+        assertEquals("mp3", first.queryParameter("format"))
+        assertEquals("akram", first.queryParameter("u"))
+        assertNull(first.queryParameter("f"))
+
+        val firstSalt = requireNotNull(first.queryParameter("s"))
+        val firstToken = requireNotNull(first.queryParameter("t"))
+        assertEquals(SubsonicAuth.md5Hex(sampleSession.password + firstSalt), firstToken)
+
+        val secondSalt = requireNotNull(second.queryParameter("s"))
+        val secondToken = requireNotNull(second.queryParameter("t"))
+        assertNotEquals(firstSalt, secondSalt)
+        assertEquals(SubsonicAuth.md5Hex(sampleSession.password + secondSalt), secondToken)
+        assertNull(second.queryParameter("maxBitRate"))
+        assertNull(second.queryParameter("format"))
+        assertNull(repo.getStreamUrl(null))
+        assertNull(repo.getStreamUrl("   "))
     }
 }

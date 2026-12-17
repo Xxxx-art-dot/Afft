@@ -2,6 +2,7 @@ package com.akramhub.music.ui.common
 
 import java.util.Locale
 
+private const val MILLIS_PER_SECOND = 1_000L
 private const val SECONDS_PER_MINUTE = 60
 private const val SECONDS_PER_HOUR = 3600
 
@@ -15,6 +16,13 @@ fun formatDuration(totalSeconds: Int): String {
     } else {
         "%d:%02d".format(Locale.ROOT, minutes, remainder)
     }
+}
+
+fun formatDurationMs(durationMs: Long): String {
+    val totalSeconds = (durationMs.coerceAtLeast(0L) / MILLIS_PER_SECOND)
+        .coerceAtMost(Int.MAX_VALUE.toLong())
+        .toInt()
+    return formatDuration(totalSeconds)
 }
 
 fun placeholderInitial(text: String): String =

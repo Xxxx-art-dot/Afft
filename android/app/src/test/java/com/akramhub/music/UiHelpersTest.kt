@@ -2,6 +2,7 @@ package com.akramhub.music
 
 import com.akramhub.music.ui.common.LoadState
 import com.akramhub.music.ui.common.formatDuration
+import com.akramhub.music.ui.common.formatDurationMs
 import com.akramhub.music.ui.common.placeholderInitial
 import com.akramhub.music.ui.common.toLoadState
 import org.junit.Assert.assertEquals
@@ -23,6 +24,14 @@ class UiHelpersTest {
     @Test
     fun formatDurationClampsNegativeValues() {
         assertEquals("0:00", formatDuration(-5))
+    }
+
+    @Test
+    fun formatDurationMsConvertsAndClamps() {
+        assertEquals("0:00", formatDurationMs(-1_500L))
+        assertEquals("0:00", formatDurationMs(999L))
+        assertEquals("1:05", formatDurationMs(65_900L))
+        assertEquals("1:02:05", formatDurationMs(3_725_000L))
     }
 
     @Test

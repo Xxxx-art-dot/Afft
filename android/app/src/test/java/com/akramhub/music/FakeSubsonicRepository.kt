@@ -74,4 +74,7 @@ class FakeSubsonicRepository : SubsonicRepository {
     }
 
     override suspend fun getCoverArtUrl(coverArtId: String?, size: Int?): String? = null
+
+    override suspend fun getStreamUrl(songId: String?, maxBitRate: Int?, format: String?): String? =
+        null
 }

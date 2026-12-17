@@ -28,10 +28,16 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akramhub.music.R
 import com.akramhub.music.ui.library.LibraryApp
+import com.akramhub.music.ui.player.PlaybackViewModel
 
 @Composable
-fun AkramHubRoot(modifier: Modifier = Modifier, homeViewModel: HomeViewModel = hiltViewModel()) {
+fun AkramHubRoot(
+    modifier: Modifier = Modifier,
+    homeViewModel: HomeViewModel = hiltViewModel(),
+    playbackViewModel: PlaybackViewModel = hiltViewModel()
+) {
     val state by homeViewModel.uiState.collectAsStateWithLifecycle()
+    val playbackState by playbackViewModel.state.collectAsStateWithLifecycle()
 
     when {
         !state.isSessionLoaded -> {
@@ -45,9 +51,16 @@ fun AkramHubRoot(modifier: Modifier = Modifier, homeViewModel: HomeViewModel = h
         else -> {
             LibraryApp(
                 homeState = state,
-                onSignOut = homeViewModel::signOut,
-                // Part B wires this to the Media3 playback service.
-                onTrackSelected = { _, _ -> },
+                playbackState = playbackState,
+                onSignOut = {
+                    playbackViewModel.stopAndClear()
+                    homeViewModel.signOut()
+                },
+                onTrackSelected = playbackViewModel::playTrack,
+                onTogglePlayPause = playbackViewModel::togglePlayPause,
+                onSkipNext = playbackViewModel::skipToNext,
+                onSkipPrevious = playbackViewModel::skipToPrevious,
+                onSeekTo = playbackViewModel::seekTo,
                 modifier = modifier
             )
         }

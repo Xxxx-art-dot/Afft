@@ -12,6 +12,8 @@ import com.akramhub.music.auth.CryptoCipher
 import com.akramhub.music.auth.EncryptedDataStoreSessionRepository
 import com.akramhub.music.auth.RetrofitAuthGateway
 import com.akramhub.music.auth.SessionRepository
+import com.akramhub.music.playback.Media3PlaybackController
+import com.akramhub.music.playback.PlaybackController
 import com.akramhub.music.subsonic.DefaultSubsonicRepository
 import com.akramhub.music.subsonic.RetrofitSubsonicClient
 import com.akramhub.music.subsonic.SubsonicClient
@@ -84,4 +86,12 @@ abstract class SubsonicBindingsModule {
     @Binds
     @Singleton
     abstract fun bindSubsonicRepository(impl: DefaultSubsonicRepository): SubsonicRepository
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class PlaybackBindingsModule {
+    @Binds
+    @Singleton
+    abstract fun bindPlaybackController(impl: Media3PlaybackController): PlaybackController
 }
