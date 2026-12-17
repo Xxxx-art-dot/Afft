@@ -35,7 +35,7 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 
 ## Phase 3 — FastAPI companion
 - [x] 3.1 Skeleton: settings, `/health`, ruff + pytest, slim non-root Dockerfile, `256m` / `0.5` CPU (`music-api:0.1.0` `55.6MB` content / `231MB` disk, `10002:10002`, `read_only: true`, `ruff` + `mypy` + `pytest` pass, `/health` healthy on `music_net`)
-- [ ] 3.2 Auth via Navidrome (Subsonic `ping` with the user's creds), no separate user DB
+- [x] 3.2 Auth via Navidrome (Subsonic `ping` with the user's creds), no separate user DB (Basic & `X-Subsonic-*` headers → `/rest/ping.view`, `GET /auth/me`, 16 tests pass, live 401 verified)
 - [ ] 3.3 `tailscale serve` path `/api` → FastAPI
 - [ ] 3.4 Ingest endpoint (upload song → `/srv/music` → trigger Navidrome scan)
 

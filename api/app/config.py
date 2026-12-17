@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     api_log_level: Literal["critical", "error", "warning", "info", "debug", "trace"] = "info"
     api_secret_key: SecretStr = Field(default=SecretStr(""))
     api_navidrome_url: str = "http://music-navidrome:4533"
+    api_navidrome_timeout_seconds: float = Field(default=5.0, gt=0.0, le=30.0)
+    api_subsonic_client_name: str = "music-companion"
+    api_subsonic_api_version: str = "1.16.1"
 
 
 @lru_cache
