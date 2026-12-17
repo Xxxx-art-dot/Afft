@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline CPU-only vocal-separation worker (UVR-MDX-NET-Inst_HQ_3 via ONNX Runtime).
+"""Offline CPU-only vocal-separation worker (UVR_MDXNET_1_9703 via ONNX Runtime).
 
 Enforces AGENTS.md §2.4 and §2.7:
 - Low CPU/IO priority (nice -n 19 + ionice -c3 with graceful fallback warning).
@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import errno
 import fcntl
+import gc
 import hashlib
 import json
 import os
@@ -35,26 +36,28 @@ import onnxruntime as ort
 ort.disable_telemetry_events()
 
 # Upstream model provenance:
-#   URL: https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR-MDX-NET-Inst_HQ_3.onnx
+#   URL: https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_1_9703.onnx
 #   SHA-256: verified against Git-LFS pointers in seanghay/uvr_models,
 #            Politrees/UVR_resources, and Blane187/all_public_uvr_models.
-MODEL_PATH = os.environ.get("ORT_MODEL_PATH", "/app/models/UVR-MDX-NET-Inst_HQ_3.onnx")
-MODEL_NAME = "UVR-MDX-NET-Inst_HQ_3.onnx"
-MODEL_SIZE = 66759214
-MODEL_SHA256 = "317554b07fe1ea5279a77f2b1520a41ea4b93432560c4ffd08792c30fddf9adc"
+MODEL_PATH = os.environ.get("ORT_MODEL_PATH", "/app/models/UVR_MDXNET_1_9703.onnx")
+MODEL_NAME = "UVR_MDXNET_1_9703.onnx"
+MODEL_SIZE = 29704436
+MODEL_SHA256 = "229ad3bb96a037e89d8ed86732d6d3675856e6a07c3e3f02896eac01ec7ee4be"
 
-# MDX-Net hyperparameters (TRvlvr/application_data model_data_new.json):
-#   mdx_n_fft_scale_set=6144, mdx_dim_f_set=3072, mdx_dim_t_set=8 (2**8=256),
-#   hop_length=1024, compensate=1.035, primary_stem=Instrumental.
+# MDX-Net hyperparameters (TRvlvr/application_data model_data_new.json,
+# key a3cd63058945e777505c01d2507daf37):
+#   mdx_n_fft_scale_set=6144, mdx_dim_f_set=2048, mdx_dim_t_set=8 (2**8=256),
+#   hop_length=1024, compensate=1.03, primary_stem=Vocals.
 SAMPLE_RATE = 44100
 N_FFT = 6144
 HOP_LENGTH = 1024
-DIM_F = 3072
-N_BINS = N_FFT // 2 + 1  # 3073 (includes Nyquist bin at index 3072)
+DIM_F = 2048
+N_BINS = N_FFT // 2 + 1  # 3073 (bins >= DIM_F zero-padded on iSTFT)
 DIM_T = 256
 CHUNK_SIZE = HOP_LENGTH * (DIM_T - 1)  # 261120 samples (~5.921s) -> 256 centered frames
 TRIM = N_FFT // 2  # 3072 samples reflect-padded on each side
-COMPENSATE = 1.035
+COMPENSATE = 1.03
+PRIMARY_STEM = "Vocals"
 CHUNK_OVERLAP = 0.25
 
 SONG_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -236,14 +239,36 @@ def decode_audio(input_path: str) -> np.ndarray:
         str(SAMPLE_RATE),
         "pipe:1",
     ]
-    res = subprocess.run(cmd, capture_output=True, check=False)
-    if res.returncode != 0:
-        err = res.stderr.decode(errors="replace").strip()
-        raise RuntimeError(f"ffmpeg decode failed (rc={res.returncode}): {err}")
-    n_bytes = (len(res.stdout) // 8) * 8
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    assert proc.stdout is not None and proc.stderr is not None
+    buf = bytearray()
+    while True:
+        part = proc.stdout.read(1048576)
+        if not part:
+            break
+        buf.extend(part)
+    err = proc.stderr.read().decode(errors="replace").strip()
+    rc = proc.wait()
+    if rc != 0:
+        raise RuntimeError(f"ffmpeg decode failed (rc={rc}): {err}")
+    n_bytes = (len(buf) // 8) * 8
     if n_bytes == 0:
         raise RuntimeError("ffmpeg decode produced 0 bytes")
-    return np.frombuffer(res.stdout, dtype=np.float32, count=n_bytes // 4).reshape(-1, 2).T.copy()
+    arr = np.frombuffer(buf, dtype=np.float32, count=n_bytes // 4).reshape(-1, 2).T.copy()
+    del buf
+    gc.collect()
+    return arr
+
+
+def extract_chunk(mix: np.ndarray, start: int, length: int) -> np.ndarray:
+    """Copy [start, start+length) from (2, n_orig) into a zero-padded (2, length) chunk."""
+    out = np.zeros((2, length), dtype=np.float32)
+    src_s = max(0, start)
+    src_e = min(mix.shape[1], start + length)
+    if src_e > src_s:
+        dst_s = src_s - start
+        out[:, dst_s : dst_s + (src_e - src_s)] = mix[:, src_s:src_e]
+    return out
 
 
 def encode_opus(audio_2ch: np.ndarray, out_path: str, bitrate: str) -> None:
@@ -362,14 +387,14 @@ def run_self_test() -> int:
     left = (
         0.3 * np.sin(2 * np.pi * 110.0 * t)
         + 0.2 * np.cos(2 * np.pi * 440.0 * t)
-        + 0.15 * np.sin(2 * np.pi * 4000.0 * t)
-        + 0.1 * np.cos(2 * np.pi * 14000.0 * t)
+        + 0.15 * np.sin(2 * np.pi * 3000.0 * t)
+        + 0.1 * np.cos(2 * np.pi * 10000.0 * t)
     )
     right = (
         0.25 * np.cos(2 * np.pi * 220.0 * t)
         + 0.2 * np.sin(2 * np.pi * 1000.0 * t)
-        + 0.15 * np.cos(2 * np.pi * 8000.0 * t)
-        + 0.1 * np.sin(2 * np.pi * 16000.0 * t)
+        + 0.15 * np.cos(2 * np.pi * 5000.0 * t)
+        + 0.1 * np.sin(2 * np.pi * 12000.0 * t)
     )
     taper = np.hanning(CHUNK_SIZE).astype(np.float32)
     sig = (np.vstack([left, right]) * taper).astype(np.float32)
@@ -454,13 +479,10 @@ def separate_song(song_id: str, input_path: str, allow_daytime: bool, force: boo
         step = int(CHUNK_SIZE * (1.0 - CHUNK_OVERLAP))
         pad_l = CHUNK_SIZE // 2
         n_chunks = max(1, int(np.ceil((n_orig + pad_l) / step)))
-        padded_len = pad_l + (n_chunks - 1) * step + CHUNK_SIZE
-        pad_r = max(0, padded_len - pad_l - n_orig)
-        mix_pad = np.pad(mix, ((0, 0), (pad_l, pad_r)), mode="constant")
 
         fade = np.hanning(CHUNK_SIZE + 2)[1:-1].astype(np.float32)
-        inst_acc = np.zeros_like(mix_pad, dtype=np.float32)
-        w_acc = np.zeros(mix_pad.shape[1], dtype=np.float32)
+        primary_acc = np.zeros((2, n_orig), dtype=np.float32)
+        w_acc = np.zeros(n_orig, dtype=np.float32)
 
         tmp_dir = os.path.join(STEMS_ROOT, f".tmp_{song_id}_{os.getpid()}")
         try:
@@ -468,34 +490,53 @@ def separate_song(song_id: str, input_path: str, allow_daytime: bool, force: boo
                 if not allow_daytime and not in_night_window():
                     log(f"night window closed at chunk {idx}/{n_chunks}; aborting cleanly without writing output")
                     return 0
-                pos = idx * step
-                chunk = mix_pad[:, pos : pos + CHUNK_SIZE]
+                src_start = idx * step - pad_l
+                chunk = extract_chunk(mix, src_start, CHUNK_SIZE)
                 spec_in = stft_chunk(chunk, win)
                 pred = sess.run(None, {inp_name: spec_in})[0]
                 y_chunk = istft_chunk(pred, win, inv_env)
-                inst_acc[:, pos : pos + CHUNK_SIZE] += y_chunk * fade
-                w_acc[pos : pos + CHUNK_SIZE] += fade
+                dst_s = max(0, src_start)
+                dst_e = min(n_orig, src_start + CHUNK_SIZE)
+                if dst_e > dst_s:
+                    cs = dst_s - src_start
+                    ce = cs + (dst_e - dst_s)
+                    primary_acc[:, dst_s:dst_e] += y_chunk[:, cs:ce] * fade[cs:ce]
+                    w_acc[dst_s:dst_e] += fade[cs:ce]
                 if (idx + 1) % 10 == 0 or (idx + 1) == n_chunks:
                     log(f"progress {idx + 1}/{n_chunks} chunks ({time.monotonic() - t_start:.1f}s)")
 
-            del mix_pad, sess
-            inst = (inst_acc[:, pad_l : pad_l + n_orig] / np.maximum(w_acc[pad_l : pad_l + n_orig], 1e-8)) * COMPENSATE
-            del inst_acc, w_acc
-            inst = inst.astype(np.float32, copy=False)
-            vocals = (mix - inst).astype(np.float32, copy=False)
+            del sess
+            gc.collect()
+            primary = (primary_acc / np.maximum(w_acc, 1e-8)).astype(np.float32, copy=False) * COMPENSATE
+            del primary_acc, w_acc
+            gc.collect()
+
+            if PRIMARY_STEM == "Vocals":
+                vocals = primary
+                inst = (mix - vocals).astype(np.float32, copy=False)
+            else:
+                inst = primary
+                vocals = (mix - inst).astype(np.float32, copy=False)
+            del mix, primary
+            gc.collect()
 
             os.makedirs(tmp_dir, mode=0o755, exist_ok=False)
             inst_path = os.path.join(tmp_dir, "instrumental.opus")
             voc_path = os.path.join(tmp_dir, "vocals.opus")
             meta_path = os.path.join(tmp_dir, "meta.json")
             encode_opus(inst, inst_path, "128k")
+            del inst
+            gc.collect()
             encode_opus(vocals, voc_path, "96k")
+            del vocals
+            gc.collect()
 
             elapsed = time.monotonic() - t_start
             meta = {
                 "song_id": song_id,
                 "model": MODEL_NAME,
                 "model_sha256": MODEL_SHA256,
+                "primary_stem": PRIMARY_STEM,
                 "sample_rate": SAMPLE_RATE,
                 "samples": n_orig,
                 "duration_sec": round(n_orig / SAMPLE_RATE, 3),
