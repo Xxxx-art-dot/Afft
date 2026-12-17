@@ -21,7 +21,7 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 - [x] 0.5 Storage on 98 GB volume `/mnt/volume-us-4qg0s/music-project/{library,inbox,stems,memories}` (`/etc/fstab` UUID with `nofail`) + Taildrop `/inbox` bind mount in `music-tailscale` (phone join & 20 test songs transfer pending owner)
 
 ## Phase 1 — Navidrome engine
-- [ ] 1.1 Compose: Navidrome pinned, `512m` / `1.0` CPU, library `:ro`, data volume, healthcheck, no public port
+- [x] 1.1 Compose: Navidrome pinned, `512m` / `1.0` CPU, library `:ro`, data volume, healthcheck, no public port
 - [ ] 1.2 Start, create admin + owner accounts, scan the 20 songs
 - [ ] 1.3 `tailscale serve` → `https://<host>.<tailnet>.ts.net/` → Navidrome; test from phone browser
 - [ ] 1.4 Tuning (scan schedule, transcoding cache) + Navidrome data in backup script
