@@ -2,5 +2,19 @@
 <resources>
     <string name="app_name">AKRAM HUB</string>
     <string name="home_subtitle">Private music streaming over Tailscale</string>
-    <string name="home_status_ready">MVP skeleton ready. Connect your server in the next step.</string>
+    <string name="home_signed_in_as">Signed in as %1$s</string>
+    <string name="home_companion_verified">Companion API verified (/api/auth/me)</string>
+    <string name="home_companion_not_checked">Subsonic session active (companion check skipped)</string>
+    <string name="login_title">Connect to your music server</string>
+    <string name="login_subtitle">Make sure Tailscale is connected on your phone before signing in.</string>
+    <string name="login_server_url_label">Tailnet server URL</string>
+    <string name="login_server_url_placeholder">https://music.example.ts.net</string>
+    <string name="login_username_label">Username</string>
+    <string name="login_password_label">Password</string>
+    <string name="login_verify_companion_label">Verify companion API</string>
+    <string name="login_verify_companion_hint">Checks /api/auth/me after Navidrome login</string>
+    <string name="login_sign_in">Sign in</string>
+    <string name="action_show">Show</string>
+    <string name="action_hide">Hide</string>
+    <string name="action_sign_out">Sign out</string>
 </resources>

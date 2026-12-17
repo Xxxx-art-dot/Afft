@@ -41,7 +41,7 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 
 ## Phase 4 — Android app MVP (built on dev machine)
 - [x] 4.1 Skeleton: Compose, M3, Hilt, version catalog, ktlint, CI build (`android/` `com.akramhub.music` "AKRAM HUB", `minSdk 26` / `compileSdk 36`, `libs.versions.toml`, `.editorconfig` + `ktlint` `14.0.1`, `.github/workflows/android-ci.yml`; TOML/XML/YAML/catalog validated locally, Gradle build runs on dev/CI)
-- [ ] 4.2 Login: server URL (`*.ts.net`) + user/password, Subsonic token auth, secure storage
+- [x] 4.2 Login: server URL (`*.ts.net`) + user/password, Subsonic token auth, secure storage (`ServerUrlValidator`, `SubsonicAuth` salt+MD5 `/rest/ping.view`, optional `/api/auth/me`, DataStore + Android Keystore AES-256-GCM, `LoginScreen`/`LoginViewModel` + unit tests; TOML/XML/catalog/style validated locally, Gradle build runs on dev/CI)
 - [ ] 4.3 Subsonic client: artists, albums, search
 - [ ] 4.4 Library UI + Media3 playback service, notification, lock screen, queue
 - [ ] 4.5 Mini-player + Now Playing; signed APK (keystore off-repo), sideload
