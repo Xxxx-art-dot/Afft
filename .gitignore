@@ -8,8 +8,8 @@ keystore.properties
 *.keystore
 
 # Data / media
-data/
-music/
+/data/
+/music/
 *.mp3
 *.flac
 *.ogg

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AKRAM HUB</string>
+    <string name="home_subtitle">Private music streaming over Tailscale</string>
+    <string name="home_status_ready">MVP skeleton ready. Connect your server in the next step.</string>
+</resources>

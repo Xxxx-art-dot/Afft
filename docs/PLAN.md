@@ -40,7 +40,7 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 - [x] 3.4 Ingest endpoint (upload song → `/srv/music` → trigger Navidrome scan) (`POST /ingest`, `library:rw` chowned `10002:10002`, `29` tests pass, live `.wav` upload + `startScan` verified & cleaned up, `20` tracks intact)
 
 ## Phase 4 — Android app MVP (built on dev machine)
-- [ ] 4.1 Skeleton: Compose, M3, Hilt, version catalog, ktlint, CI build
+- [x] 4.1 Skeleton: Compose, M3, Hilt, version catalog, ktlint, CI build (`android/` `com.akramhub.music` "AKRAM HUB", `minSdk 26` / `compileSdk 36`, `libs.versions.toml`, `.editorconfig` + `ktlint` `14.0.1`, `.github/workflows/android-ci.yml`; TOML/XML/YAML/catalog validated locally, Gradle build runs on dev/CI)
 - [ ] 4.2 Login: server URL (`*.ts.net`) + user/password, Subsonic token auth, secure storage
 - [ ] 4.3 Subsonic client: artists, albums, search
 - [ ] 4.4 Library UI + Media3 playback service, notification, lock screen, queue
