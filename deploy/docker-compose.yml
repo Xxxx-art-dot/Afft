@@ -80,6 +80,12 @@ services:
       API_SECRET_KEY: ${API_SECRET_KEY}
       API_NAVIDROME_URL: ${API_NAVIDROME_URL:-http://music-navidrome:4533}
       API_WORKERS: ${API_WORKERS:-1}
+      API_MUSIC_DIR: ${API_MUSIC_DIR:-/music}
+      API_MAX_UPLOAD_MB: ${API_MAX_UPLOAD_MB:-100}
+      NAVIDROME_ADMIN_USER: ${NAVIDROME_ADMIN_USER:-}
+      NAVIDROME_ADMIN_PASSWORD: ${NAVIDROME_ADMIN_PASSWORD:-}
+    volumes:
+      - ${MUSIC_LIBRARY_PATH:-/mnt/volume-us-4qg0s/music-project/library}:/music:rw
     networks: [music_net]
     mem_limit: 256m
     memswap_limit: 256m

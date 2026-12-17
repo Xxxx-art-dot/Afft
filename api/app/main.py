@@ -5,11 +5,18 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 
 import httpx
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, File, Request, UploadFile, status
 from pydantic import BaseModel
 
-from app.auth import AuthenticatedUser, get_app_settings, get_current_user
+from app.auth import (
+    AuthenticatedUser,
+    extract_credentials,
+    get_app_settings,
+    get_current_user,
+    get_http_client,
+)
 from app.config import Settings, get_settings
+from app.ingest import save_upload_file, trigger_navidrome_scan
 
 
 class HealthResponse(BaseModel):
@@ -25,6 +32,17 @@ class AuthMeResponse(BaseModel):
 
     username: str
     authenticated: bool
+
+
+class IngestResponse(BaseModel):
+    """Song ingest response payload."""
+
+    filename: str
+    size_bytes: int
+    uploaded_by: str
+    scan_triggered: bool
+    scanning: bool
+    scan_count: int | None = None
 
 
 def create_app(
@@ -71,6 +89,40 @@ def create_app(
     ) -> AuthMeResponse:
         """Verify credentials against Navidrome and return the caller username."""
         return AuthMeResponse(username=user.username, authenticated=True)
+
+    @application.post(
+        "/ingest",
+        response_model=IngestResponse,
+        status_code=status.HTTP_201_CREATED,
+        tags=["library"],
+    )
+    async def ingest_track(
+        request: Request,
+        user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+        cfg: Annotated[Settings, Depends(get_app_settings)],
+        client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
+        file: Annotated[UploadFile, File(...)],
+    ) -> IngestResponse:
+        """Save an uploaded audio track to the library and trigger a Navidrome scan."""
+        creds = extract_credentials(request)
+        dest_path, size_bytes = await save_upload_file(
+            upload=file,
+            target_dir=cfg.api_music_dir,
+            max_bytes=cfg.api_max_upload_mb * 1024 * 1024,
+        )
+        scanning, scan_count = await trigger_navidrome_scan(
+            settings=cfg,
+            http_client=client,
+            fallback_creds=creds,
+        )
+        return IngestResponse(
+            filename=dest_path.name,
+            size_bytes=size_bytes,
+            uploaded_by=user.username,
+            scan_triggered=True,
+            scanning=scanning,
+            scan_count=scan_count,
+        )
 
     return application
 
