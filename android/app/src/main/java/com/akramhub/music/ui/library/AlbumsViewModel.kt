@@ -22,7 +22,10 @@ data class AlbumsUiState(
 )
 
 @HiltViewModel
-class AlbumsViewModel @Inject constructor(private val repository: SubsonicRepository) : ViewModel() {
+class AlbumsViewModel @Inject constructor(
+    private val repository: SubsonicRepository
+) :
+    ViewModel() {
     private val _uiState = MutableStateFlow(AlbumsUiState())
     val uiState: StateFlow<AlbumsUiState> = _uiState.asStateFlow()
 
