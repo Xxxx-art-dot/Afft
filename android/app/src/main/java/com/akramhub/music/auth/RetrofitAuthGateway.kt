@@ -21,32 +21,33 @@ private interface SubsonicAndCompanionService {
         @Query("s") salt: String,
         @Query("v") version: String = SubsonicAuth.API_VERSION,
         @Query("c") client: String = SubsonicAuth.CLIENT_NAME,
-        @Query("f") format: String = "json",
+        @Query("f") format: String = "json"
     ): SubsonicPingEnvelope
 
     @GET("api/auth/me")
     suspend fun companionAuthMe(
         @Header("X-Subsonic-User") username: String,
         @Header("X-Subsonic-Token") token: String,
-        @Header("X-Subsonic-Salt") salt: String,
+        @Header("X-Subsonic-Salt") salt: String
     ): CompanionAuthMeResponse
 }
 
 @Singleton
 class RetrofitAuthGateway @Inject constructor(
     private val okHttpClient: OkHttpClient,
-    private val json: Json,
-) : AuthGateway {
+    private val json: Json
+) :
+    AuthGateway {
     override suspend fun pingNavidrome(
         baseUrl: String,
         username: String,
-        token: SubsonicToken,
+        token: SubsonicToken
     ): Result<Unit> = runCatching {
         val service = createService(baseUrl)
         val envelope = service.ping(
             username = username,
             token = token.token,
-            salt = token.salt,
+            salt = token.salt
         )
         val response = envelope.subsonicResponse
         if (response.status != "ok") {
@@ -54,19 +55,22 @@ class RetrofitAuthGateway @Inject constructor(
             error(detail)
         }
     }.recoverCatching { throwable ->
-        throw IllegalStateException(mapNetworkError(throwable, "Navidrome login failed"), throwable)
+        throw IllegalStateException(
+            mapNetworkError(throwable, "Navidrome login failed"),
+            throwable
+        )
     }
 
     override suspend fun verifyCompanionApi(
         baseUrl: String,
         username: String,
-        token: SubsonicToken,
+        token: SubsonicToken
     ): Result<CompanionAuthMeResponse> = runCatching {
         val service = createService(baseUrl)
         val response = service.companionAuthMe(
             username = username,
             token = token.token,
-            salt = token.salt,
+            salt = token.salt
         )
         if (!response.authenticated) {
             error("Companion API rejected credentials")
@@ -75,7 +79,7 @@ class RetrofitAuthGateway @Inject constructor(
     }.recoverCatching { throwable ->
         throw IllegalStateException(
             mapNetworkError(throwable, "Companion API check failed"),
-            throwable,
+            throwable
         )
     }
 
@@ -89,10 +93,7 @@ class RetrofitAuthGateway @Inject constructor(
             .create(SubsonicAndCompanionService::class.java)
     }
 
-    private fun mapNetworkError(
-        throwable: Throwable,
-        fallback: String,
-    ): String = when (throwable) {
+    private fun mapNetworkError(throwable: Throwable, fallback: String): String = when (throwable) {
         is HttpException -> when (throwable.code()) {
             401, 403 -> "Invalid username or password"
             else -> "$fallback (HTTP ${throwable.code()})"

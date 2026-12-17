@@ -38,7 +38,7 @@ class AndroidKeystoreCryptoCipher @Inject constructor() : CryptoCipher {
         cipher.init(
             Cipher.DECRYPT_MODE,
             getOrCreateSecretKey(),
-            GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv),
+            GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv)
         )
         return cipher.doFinal(ciphertext)
     }
@@ -52,11 +52,11 @@ class AndroidKeystoreCryptoCipher @Inject constructor() : CryptoCipher {
 
         val generator = KeyGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_AES,
-            KEYSTORE_PROVIDER,
+            KEYSTORE_PROVIDER
         )
         val spec = KeyGenParameterSpec.Builder(
             KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         )
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)

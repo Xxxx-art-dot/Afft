@@ -25,18 +25,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akramhub.music.R
 
 @Composable
-fun AkramHubRoot(
-    modifier: Modifier = Modifier,
-    homeViewModel: HomeViewModel = hiltViewModel(),
-) {
+fun AkramHubRoot(modifier: Modifier = Modifier, homeViewModel: HomeViewModel = hiltViewModel()) {
     val state by homeViewModel.uiState.collectAsStateWithLifecycle()
 
     when {
         !state.isSessionLoaded -> {
-            Box(
-                modifier = modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
+            Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
         }
@@ -47,7 +41,7 @@ fun AkramHubRoot(
             HomeScreen(
                 state = state,
                 onSignOut = homeViewModel::signOut,
-                modifier = modifier,
+                modifier = modifier
             )
         }
     }
@@ -55,45 +49,39 @@ fun AkramHubRoot(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(
-    state: HomeUiState,
-    onSignOut: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+fun HomeScreen(state: HomeUiState, onSignOut: () -> Unit, modifier: Modifier = Modifier) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(
-                title = { Text(text = state.appTitle) },
-            )
-        },
+            TopAppBar(title = { Text(text = state.appTitle) })
+        }
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 text = stringResource(R.string.home_subtitle),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium
             )
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = stringResource(
                             R.string.home_signed_in_as,
-                            state.username.orEmpty(),
+                            state.username.orEmpty()
                         ),
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall
                     )
                     Text(
                         text = state.serverUrl.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
                         text = stringResource(
@@ -101,22 +89,19 @@ fun HomeScreen(
                                 R.string.home_companion_verified
                             } else {
                                 R.string.home_companion_not_checked
-                            },
+                            }
                         ),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
                         text = "v${state.versionName}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-            OutlinedButton(
-                onClick = onSignOut,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
                 Text(text = stringResource(R.string.action_sign_out))
             }
         }

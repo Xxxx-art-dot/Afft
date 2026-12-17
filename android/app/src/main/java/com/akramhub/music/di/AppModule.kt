@@ -48,11 +48,10 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideSessionDataStore(
-        @ApplicationContext context: Context,
-    ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
-        produceFile = { context.preferencesDataStoreFile("akram_hub_session") },
-    )
+    fun provideSessionDataStore(@ApplicationContext context: Context): DataStore<Preferences> =
+        PreferenceDataStoreFactory.create(
+            produceFile = { context.preferencesDataStoreFile("akram_hub_session") }
+        )
 }
 
 @Module
@@ -68,7 +67,5 @@ abstract class AuthBindingsModule {
 
     @Binds
     @Singleton
-    abstract fun bindSessionRepository(
-        impl: EncryptedDataStoreSessionRepository,
-    ): SessionRepository
+    abstract fun bindSessionRepository(impl: EncryptedDataStoreSessionRepository): SessionRepository
 }

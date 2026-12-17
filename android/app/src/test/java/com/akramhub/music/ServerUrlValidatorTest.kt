@@ -24,11 +24,11 @@ class ServerUrlValidatorTest {
         assertTrue(ServerUrlValidator.validate("   ") is UrlValidationResult.Invalid)
         assertTrue(
             ServerUrlValidator.validate("http://music.tail77353b.ts.net")
-                is UrlValidationResult.Invalid,
+                is UrlValidationResult.Invalid
         )
         assertTrue(
             ServerUrlValidator.validate("music.tail77353b.ts.net")
-                is UrlValidationResult.Invalid,
+                is UrlValidationResult.Invalid
         )
     }
 
@@ -36,19 +36,19 @@ class ServerUrlValidatorTest {
     fun rejectsNonTailnetHostsAndSubpaths() {
         assertTrue(
             ServerUrlValidator.validate("https://example.com")
-                is UrlValidationResult.Invalid,
+                is UrlValidationResult.Invalid
         )
         assertTrue(
             ServerUrlValidator.validate("https://.ts.net")
-                is UrlValidationResult.Invalid,
+                is UrlValidationResult.Invalid
         )
         assertTrue(
             ServerUrlValidator.validate("https://music.tail77353b.ts.net/api")
-                is UrlValidationResult.Invalid,
+                is UrlValidationResult.Invalid
         )
         assertTrue(
             ServerUrlValidator.validate("https://user:pass@music.tail77353b.ts.net")
-                is UrlValidationResult.Invalid,
+                is UrlValidationResult.Invalid
         )
     }
 }

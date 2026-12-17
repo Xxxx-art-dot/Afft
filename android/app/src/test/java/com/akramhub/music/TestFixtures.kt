@@ -15,9 +15,8 @@ import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class MainDispatcherRule(
-    val dispatcher: TestDispatcher = StandardTestDispatcher(),
-) : TestWatcher() {
+class MainDispatcherRule(val dispatcher: TestDispatcher = StandardTestDispatcher()) :
+    TestWatcher() {
     override fun starting(description: Description) {
         Dispatchers.setMain(dispatcher)
     }
@@ -27,9 +26,7 @@ class MainDispatcherRule(
     }
 }
 
-class FakeSessionRepository(
-    initial: StoredSession? = null,
-) : SessionRepository {
+class FakeSessionRepository(initial: StoredSession? = null) : SessionRepository {
     private val state = MutableStateFlow(initial)
     override val sessionFlow: Flow<StoredSession?> = state.asStateFlow()
 

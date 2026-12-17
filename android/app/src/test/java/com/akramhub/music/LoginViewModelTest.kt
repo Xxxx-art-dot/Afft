@@ -18,9 +18,10 @@ import org.junit.Test
 private class FakeAuthGateway(
     var pingResult: Result<Unit> = Result.success(Unit),
     var companionResult: Result<CompanionAuthMeResponse> = Result.success(
-        CompanionAuthMeResponse(username = "akram", authenticated = true),
-    ),
-) : AuthGateway {
+        CompanionAuthMeResponse(username = "akram", authenticated = true)
+    )
+) :
+    AuthGateway {
     var pingCalls: Int = 0
     var companionCalls: Int = 0
     var lastBaseUrl: String? = null
@@ -30,7 +31,7 @@ private class FakeAuthGateway(
     override suspend fun pingNavidrome(
         baseUrl: String,
         username: String,
-        token: SubsonicToken,
+        token: SubsonicToken
     ): Result<Unit> {
         pingCalls += 1
         lastBaseUrl = baseUrl
@@ -42,7 +43,7 @@ private class FakeAuthGateway(
     override suspend fun verifyCompanionApi(
         baseUrl: String,
         username: String,
-        token: SubsonicToken,
+        token: SubsonicToken
     ): Result<CompanionAuthMeResponse> {
         companionCalls += 1
         return companionResult
@@ -88,7 +89,7 @@ class LoginViewModelTest {
     @Test
     fun navidromeFailureSetsErrorAndDoesNotSaveSession() = runTest {
         val gateway = FakeAuthGateway(
-            pingResult = Result.failure(IllegalStateException("Invalid username or password")),
+            pingResult = Result.failure(IllegalStateException("Invalid username or password"))
         )
         val repo = FakeSessionRepository()
         val vm = LoginViewModel(gateway, repo)
@@ -110,8 +111,8 @@ class LoginViewModelTest {
     fun companionFailureSetsErrorWhenCheckEnabled() = runTest {
         val gateway = FakeAuthGateway(
             companionResult = Result.failure(
-                IllegalStateException("Companion API check failed (HTTP 502)"),
-            ),
+                IllegalStateException("Companion API check failed (HTTP 502)")
+            )
         )
         val repo = FakeSessionRepository()
         val vm = LoginViewModel(gateway, repo)

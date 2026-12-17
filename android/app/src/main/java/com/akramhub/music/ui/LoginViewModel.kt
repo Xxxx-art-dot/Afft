@@ -23,14 +23,15 @@ data class LoginUiState(
     val verifyCompanionApi: Boolean = true,
     val isLoading: Boolean = false,
     val urlError: String? = null,
-    val errorMessage: String? = null,
+    val errorMessage: String? = null
 )
 
 @HiltViewModel
 class LoginViewModel @Inject constructor(
     private val authGateway: AuthGateway,
-    private val sessionRepository: SessionRepository,
-) : ViewModel() {
+    private val sessionRepository: SessionRepository
+) :
+    ViewModel() {
     private val _uiState = MutableStateFlow(LoginUiState())
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
 
@@ -75,7 +76,7 @@ class LoginViewModel @Inject constructor(
                 username = trimmedUsername,
                 isLoading = true,
                 urlError = null,
-                errorMessage = null,
+                errorMessage = null
             )
         }
 
@@ -84,7 +85,7 @@ class LoginViewModel @Inject constructor(
             val pingResult = authGateway.pingNavidrome(
                 baseUrl = normalizedUrl,
                 username = trimmedUsername,
-                token = pingToken,
+                token = pingToken
             )
             if (pingResult.isFailure) {
                 val message = pingResult.exceptionOrNull()?.message ?: "Sign-in failed"
@@ -98,7 +99,7 @@ class LoginViewModel @Inject constructor(
                 val companionResult = authGateway.verifyCompanionApi(
                     baseUrl = normalizedUrl,
                     username = trimmedUsername,
-                    token = apiToken,
+                    token = apiToken
                 )
                 if (companionResult.isFailure) {
                     val message = companionResult.exceptionOrNull()?.message
@@ -114,8 +115,8 @@ class LoginViewModel @Inject constructor(
                     serverUrl = normalizedUrl,
                     username = trimmedUsername,
                     password = current.password,
-                    companionVerified = companionVerified,
-                ),
+                    companionVerified = companionVerified
+                )
             )
             _uiState.update { it.copy(isLoading = false, password = "") }
         }

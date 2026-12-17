@@ -21,10 +21,7 @@ class HomeViewModelTest {
     @Test
     fun emitsUnauthenticatedThenAuthenticatedAndSignOut() = runTest {
         val repo = FakeSessionRepository()
-        val viewModel = HomeViewModel(
-            versionName = "0.1.0",
-            sessionRepository = repo,
-        )
+        val viewModel = HomeViewModel(versionName = "0.1.0", sessionRepository = repo)
 
         val collector = launch { viewModel.uiState.collect {} }
         advanceUntilIdle()
@@ -39,8 +36,8 @@ class HomeViewModelTest {
                 serverUrl = "https://music.tail77353b.ts.net",
                 username = "akram",
                 password = "secret",
-                companionVerified = true,
-            ),
+                companionVerified = true
+            )
         )
         advanceUntilIdle()
 

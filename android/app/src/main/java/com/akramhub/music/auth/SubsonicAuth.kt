@@ -3,10 +3,7 @@ package com.akramhub.music.auth
 import java.security.MessageDigest
 import java.security.SecureRandom
 
-data class SubsonicToken(
-    val salt: String,
-    val token: String,
-)
+data class SubsonicToken(val salt: String, val token: String)
 
 object SubsonicAuth {
     const val API_VERSION = "1.16.1"
@@ -25,13 +22,8 @@ object SubsonicAuth {
         return digest.toHexString()
     }
 
-    fun createToken(
-        password: String,
-        salt: String = generateSalt(),
-    ): SubsonicToken = SubsonicToken(
-        salt = salt,
-        token = md5Hex(password + salt),
-    )
+    fun createToken(password: String, salt: String = generateSalt()): SubsonicToken =
+        SubsonicToken(salt = salt, token = md5Hex(password + salt))
 
     private fun ByteArray.toHexString(): String {
         val out = CharArray(size * 2)

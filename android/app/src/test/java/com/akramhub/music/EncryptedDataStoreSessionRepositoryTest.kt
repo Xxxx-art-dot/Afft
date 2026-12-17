@@ -38,12 +38,12 @@ class EncryptedDataStoreSessionRepositoryTest {
         val dsFile = File(tempFolder.root, "session.preferences_pb")
         val dataStore = PreferenceDataStoreFactory.create(
             scope = backgroundScope,
-            produceFile = { dsFile },
+            produceFile = { dsFile }
         )
         val repo = EncryptedDataStoreSessionRepository(
             dataStore = dataStore,
             cryptoCipher = XorTestCipher(),
-            json = Json { ignoreUnknownKeys = true },
+            json = Json { ignoreUnknownKeys = true }
         )
 
         assertNull(repo.sessionFlow.first())
@@ -52,7 +52,7 @@ class EncryptedDataStoreSessionRepositoryTest {
             serverUrl = "https://music.tail77353b.ts.net",
             username = "akram",
             password = "super-secret-password",
-            companionVerified = true,
+            companionVerified = true
         )
         repo.saveSession(session)
 
@@ -72,7 +72,7 @@ class EncryptedDataStoreSessionRepositoryTest {
         val dsFile = File(tempFolder.root, "corrupt.preferences_pb")
         val dataStore = PreferenceDataStoreFactory.create(
             scope = backgroundScope,
-            produceFile = { dsFile },
+            produceFile = { dsFile }
         )
         dataStore.edit { prefs ->
             prefs[stringPreferencesKey("encrypted_session")] = "not-valid-base64!"
@@ -80,7 +80,7 @@ class EncryptedDataStoreSessionRepositoryTest {
         val repo = EncryptedDataStoreSessionRepository(
             dataStore = dataStore,
             cryptoCipher = XorTestCipher(),
-            json = Json { ignoreUnknownKeys = true },
+            json = Json { ignoreUnknownKeys = true }
         )
 
         assertNull(repo.sessionFlow.first())

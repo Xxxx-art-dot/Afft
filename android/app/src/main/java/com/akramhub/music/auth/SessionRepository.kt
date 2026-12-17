@@ -8,7 +8,7 @@ data class StoredSession(
     val serverUrl: String,
     val username: String,
     val password: String,
-    val companionVerified: Boolean = false,
+    val companionVerified: Boolean = false
 ) {
     override fun toString(): String =
         "StoredSession(serverUrl='$serverUrl', username='$username', " +
