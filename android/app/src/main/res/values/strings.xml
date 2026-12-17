@@ -17,4 +17,43 @@
     <string name="action_show">Show</string>
     <string name="action_hide">Hide</string>
     <string name="action_sign_out">Sign out</string>
+    <string name="action_back">Back</string>
+    <string name="action_retry">Retry</string>
+    <string name="error_title">Something went wrong</string>
+
+    <string name="library_tab_artists">Artists</string>
+    <string name="library_tab_albums">Albums</string>
+    <string name="library_tab_search">Search</string>
+    <string name="library_account">Account and server info</string>
+    <string name="library_artists_empty">No artists in the library yet</string>
+    <string name="library_artist_albums_empty">No albums found for this artist</string>
+    <string name="library_albums_empty">No albums in this list</string>
+    <string name="library_album_tracks_empty">This album has no tracks</string>
+    <string name="library_artist_fallback_title">Artist</string>
+    <string name="library_album_fallback_title">Album</string>
+    <plurals name="library_album_count">
+        <item quantity="one">%d album</item>
+        <item quantity="other">%d albums</item>
+    </plurals>
+    <plurals name="library_track_count">
+        <item quantity="one">%d track</item>
+        <item quantity="other">%d tracks</item>
+    </plurals>
+
+    <string name="albums_type_newest">Newest</string>
+    <string name="albums_type_random">Random</string>
+    <string name="albums_type_highest">Top rated</string>
+    <string name="albums_type_frequent">Most played</string>
+    <string name="albums_type_recent">Recently played</string>
+    <string name="albums_type_by_name">A-Z</string>
+    <string name="albums_type_by_artist">By artist</string>
+    <string name="albums_type_starred">Starred</string>
+
+    <string name="search_label">Search artists, albums and songs</string>
+    <string name="search_hint">Type to search your library</string>
+    <string name="search_no_results">No results for \"%1$s\"</string>
+    <string name="search_clear">Clear search</string>
+    <string name="search_section_artists">Artists</string>
+    <string name="search_section_albums">Albums</string>
+    <string name="search_section_songs">Songs</string>
 </resources>

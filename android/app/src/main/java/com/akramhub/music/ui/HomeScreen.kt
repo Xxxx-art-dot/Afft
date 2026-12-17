@@ -6,9 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -23,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akramhub.music.R
+import com.akramhub.music.ui.library.LibraryApp
 
 @Composable
 fun AkramHubRoot(modifier: Modifier = Modifier, homeViewModel: HomeViewModel = hiltViewModel()) {
@@ -38,9 +43,11 @@ fun AkramHubRoot(modifier: Modifier = Modifier, homeViewModel: HomeViewModel = h
             LoginScreen(modifier = modifier)
         }
         else -> {
-            HomeScreen(
-                state = state,
+            LibraryApp(
+                homeState = state,
                 onSignOut = homeViewModel::signOut,
+                // Part B wires this to the Media3 playback service.
+                onTrackSelected = { _, _ -> },
                 modifier = modifier
             )
         }
@@ -49,11 +56,28 @@ fun AkramHubRoot(modifier: Modifier = Modifier, homeViewModel: HomeViewModel = h
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(state: HomeUiState, onSignOut: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeScreen(
+    state: HomeUiState,
+    onSignOut: () -> Unit,
+    modifier: Modifier = Modifier,
+    onNavigateBack: (() -> Unit)? = null
+) {
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
-            TopAppBar(title = { Text(text = state.appTitle) })
+            TopAppBar(
+                title = { Text(text = state.appTitle) },
+                navigationIcon = {
+                    if (onNavigateBack != null) {
+                        IconButton(onClick = onNavigateBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.action_back)
+                            )
+                        }
+                    }
+                }
+            )
         }
     ) { innerPadding ->
         Column(
