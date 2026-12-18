@@ -1,5 +1,6 @@
 """Tests for local lyrics reading and LRCLIB fetching endpoints."""
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,37 @@ def _make_mock_client(handler: Callable[[httpx.Request], httpx.Response]) -> htt
 
 def _ok_ping() -> httpx.Response:
     return httpx.Response(200, json={"subsonic-response": {"status": "ok"}})
+
+
+def _ok_native_login(token: str = "jwt-initial") -> httpx.Response:
+    return httpx.Response(200, json={"id": "u-1", "username": "alice", "token": token})
+
+
+def _ok_native_song(
+    *,
+    song_id: str = "song-1",
+    path: str = "Artist - Track.mp3",
+    library_path: str = "/music",
+    title: str = "Track",
+    artist: str = "Artist",
+    album: str = "Album",
+    duration: float = 200.0,
+    headers: dict[str, str] | None = None,
+) -> httpx.Response:
+    return httpx.Response(
+        200,
+        headers=headers,
+        json={
+            "id": song_id,
+            "libraryId": 1,
+            "libraryPath": library_path,
+            "path": path,
+            "title": title,
+            "artist": artist,
+            "album": album,
+            "duration": duration,
+        },
+    )
 
 
 def _ok_song(
@@ -132,8 +164,10 @@ def test_get_lyrics_classifies_local_file(
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        if request.url.path == "/rest/getSong.view":
-            return _ok_song(path=audio.name)
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(path=audio.name)
         raise AssertionError(f"Unexpected request: {request.url}")
 
     cfg = Settings(api_music_dir=tmp_path)
@@ -157,24 +191,27 @@ def test_get_lyrics_classifies_local_file(
 
 
 def test_get_lyrics_song_not_found_returns_404(tmp_path: Path) -> None:
-    """Subsonic error code 70 from getSong maps to 404."""
+    """Subsonic error code 70 from getSong maps to 404 when native API is unavailable."""
 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        return httpx.Response(
-            200,
-            json={
-                "subsonic-response": {
-                    "status": "failed",
-                    "error": {"code": 70, "message": "Song not found"},
-                }
-            },
-        )
+        if request.url.path == "/rest/getSong.view":
+            return httpx.Response(
+                200,
+                json={
+                    "subsonic-response": {
+                        "status": "failed",
+                        "error": {"code": 70, "message": "Song not found"},
+                    }
+                },
+            )
+        raise AssertionError(f"Unexpected request: {request.url}")
 
+    headers = {"X-Subsonic-User": "alice", "X-Subsonic-Token": "tok", "X-Subsonic-Salt": "salt"}
     cfg = Settings(api_music_dir=tmp_path)
     with TestClient(create_app(cfg, http_client=_make_mock_client(handler))) as client:
-        resp = client.get("/lyrics/missing-id", auth=("alice", "pw"))
+        resp = client.get("/lyrics/missing-id", headers=headers)
 
     assert resp.status_code == 404
 
@@ -213,8 +250,10 @@ def test_path_traversal_and_escaping_symlinks_rejected(tmp_path: Path, bad_path:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        if request.url.path == "/rest/getSong.view":
-            return _ok_song(path=bad_path)
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(path=bad_path)
         raise AssertionError(f"Unexpected upstream request: {request.url}")
 
     cfg = Settings(api_music_dir=library)
@@ -242,8 +281,10 @@ def test_fetch_synced_utf8_arabic_latin_and_scan(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        if request.url.path == "/rest/getSong.view":
-            return _ok_song(
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(
                 path="Cheb Khaled/DIDI - عقلية (1).mp3",
                 title="\ufeffDidi",
                 artist="\ufeffCheb Khaled",
@@ -315,8 +356,12 @@ def test_fetch_falls_back_to_search_and_respects_duration(tmp_path: Path) -> Non
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        if request.url.path == "/rest/getSong.view":
-            return _ok_song(path="song.mp3", title="Raspoutine", artist="Youppi", duration=233)
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(
+                path="song.mp3", title="Raspoutine", artist="Youppi", duration=233
+            )
         if request.url.host == "lrclib.test" and request.url.path == "/api/get":
             return httpx.Response(404, json={"message": "Not found"})
         if request.url.host == "lrclib.test" and request.url.path == "/api/search":
@@ -366,8 +411,10 @@ def test_fetch_plain_only_does_not_write_or_overwrite_synced(tmp_path: Path) -> 
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        if request.url.path == "/rest/getSong.view":
-            return _ok_song(path="track.mp3")
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(path="track.mp3")
         if request.url.host == "lrclib.test" and request.url.path == "/api/get":
             return httpx.Response(200, json=_lrclib_record(plain_lyrics="Just plain lines"))
         if request.url.host == "lrclib.test" and request.url.path == "/api/search":
@@ -405,8 +452,10 @@ def test_fetch_instrumental_returns_cleanly_without_writing(tmp_path: Path) -> N
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        if request.url.path == "/rest/getSong.view":
-            return _ok_song(path="inst.mp3")
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(path="inst.mp3")
         if request.url.host == "lrclib.test" and request.url.path == "/api/get":
             return httpx.Response(200, json=_lrclib_record(instrumental=True))
         raise AssertionError(f"Unexpected request: {request.url}")
@@ -432,8 +481,10 @@ def test_fetch_not_found_returns_404_and_preserves_existing(tmp_path: Path) -> N
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        if request.url.path == "/rest/getSong.view":
-            return _ok_song(path="rare.mp3")
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(path="rare.mp3")
         if request.url.host == "lrclib.test" and request.url.path == "/api/get":
             return httpx.Response(404)
         if request.url.host == "lrclib.test" and request.url.path == "/api/search":
@@ -465,8 +516,10 @@ def test_fetch_force_guard_and_overwrite(tmp_path: Path) -> None:
         nonlocal lrclib_calls
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        if request.url.path == "/rest/getSong.view":
-            return _ok_song(path="track.mp3")
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(path="track.mp3")
         if request.url.host == "lrclib.test" and request.url.path == "/api/get":
             lrclib_calls += 1
             return httpx.Response(200, json=_lrclib_record(synced_lyrics="[00:01.00] updated\n"))
@@ -506,8 +559,10 @@ def test_fetch_scan_falls_back_to_caller_on_stale_admin_creds(tmp_path: Path) ->
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        if request.url.path == "/rest/getSong.view":
-            return _ok_song(path="track.mp3")
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(path="track.mp3")
         if request.url.host == "lrclib.test" and request.url.path == "/api/get":
             return httpx.Response(200, json=_lrclib_record(synced_lyrics="[00:01.00] ok\n"))
         if request.url.path == "/rest/startScan.view":
@@ -552,8 +607,10 @@ def test_fetch_unknown_artist_uses_search_q(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        if request.url.path == "/rest/getSong.view":
-            return _ok_song(path="track.mp3", artist="[Unknown Artist]", title="track")
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(path="track.mp3", artist="[Unknown Artist]", title="track")
         if request.url.host == "lrclib.test" and request.url.path == "/api/search":
             assert request.url.params["q"] == "track"
             return httpx.Response(
@@ -581,8 +638,10 @@ def test_fetch_upgrades_plain_get_to_synced_search_with_overrides(tmp_path: Path
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        if request.url.path == "/rest/getSong.view":
-            return _ok_song(path="track.mp3", artist="Messy", title="Messy (MP3_160K)")
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(path="track.mp3", artist="Messy", title="Messy (MP3_160K)")
         if request.url.host == "lrclib.test" and request.url.path == "/api/get":
             seen_get.update(dict(request.url.params))
             return httpx.Response(
@@ -633,8 +692,10 @@ def test_fetch_concurrent_creation_returns_409(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        if request.url.path == "/rest/getSong.view":
-            return _ok_song(path="race.mp3")
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(path="race.mp3")
         if request.url.host == "lrclib.test" and request.url.path == "/api/get":
             lrc.write_text("[00:01.00] winner\n", encoding="utf-8")
             return httpx.Response(200, json=_lrclib_record(synced_lyrics="[00:01.00] loser\n"))
@@ -656,8 +717,10 @@ def test_fetch_lrclib_timeout_returns_503(tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/rest/ping.view":
             return _ok_ping()
-        if request.url.path == "/rest/getSong.view":
-            return _ok_song(path="track.mp3")
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(path="track.mp3")
         if request.url.host == "lrclib.test":
             raise httpx.ReadTimeout("timed out", request=request)
         raise AssertionError(f"Unexpected request: {request.url}")
@@ -668,3 +731,230 @@ def test_fetch_lrclib_timeout_returns_503(tmp_path: Path) -> None:
 
     assert resp.status_code == 503
     assert not (tmp_path / "track.lrc").exists()
+
+
+def test_native_api_resolves_real_path_ignoring_synthetic_subsonic_path(tmp_path: Path) -> None:
+    """Native GET /api/song/{id} resolves real on-disk filename without calling getSong.view."""
+    real_name = "YOUPPI OFFICIEL - YOUPPI X YOUPPI  F RASSI (1).mp3"
+    (tmp_path / real_name).write_bytes(b"ID3")
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(f"{request.method} {request.url.path}")
+        if request.url.path == "/rest/ping.view":
+            return _ok_ping()
+        if request.url.path == "/auth/login":
+            body = json.loads(request.content.decode("utf-8"))
+            assert body == {"username": "AKRAM", "password": "valid-admin-password"}
+            return _ok_native_login(token="jwt-admin")
+        if request.url.path == "/api/song/RpSy4iYlWSpAgpaNkgu7aO":
+            assert request.headers["x-nd-authorization"] == "Bearer jwt-admin"
+            return _ok_native_song(
+                song_id="RpSy4iYlWSpAgpaNkgu7aO",
+                path=real_name,
+                title="YOUPPI X YOUPPI / F RASSI",
+                artist="YOUPPI OFFICIEL",
+                album="Mix - Mc Artisan - arbazZ",
+                duration=165.58,
+            )
+        if request.url.path == "/rest/getSong.view":
+            return _ok_song(
+                song_id="RpSy4iYlWSpAgpaNkgu7aO",
+                path="YOUPPI OFFICIEL/Mix - Mc Artisan - arbazZ/YOUPPI X YOUPPI _ F RASSI.mp3",
+            )
+        raise AssertionError(f"Unexpected request: {request.url}")
+
+    cfg = Settings(
+        api_music_dir=tmp_path,
+        navidrome_admin_user="AKRAM",
+        navidrome_admin_password=SecretStr("valid-admin-password"),
+    )
+    subsonic_headers = {
+        "X-Subsonic-User": "AKRAMm",
+        "X-Subsonic-Token": "tok",
+        "X-Subsonic-Salt": "salt",
+    }
+    with TestClient(create_app(cfg, http_client=_make_mock_client(handler))) as client:
+        resp = client.get("/lyrics/RpSy4iYlWSpAgpaNkgu7aO", headers=subsonic_headers)
+
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "missing"
+    assert "GET /rest/getSong.view" not in calls
+
+
+def test_native_jwt_cached_rotated_and_refreshed_on_401(tmp_path: Path) -> None:
+    """Native JWT is cached, rotated from X-Nd-Authorization header, and refreshed on 401."""
+    (tmp_path / "track.mp3").write_bytes(b"ID3")
+    login_count = 0
+    seen_auth_headers: list[str] = []
+    song_calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal login_count, song_calls
+        if request.url.path == "/rest/ping.view":
+            return _ok_ping()
+        if request.url.path == "/auth/login":
+            login_count += 1
+            return _ok_native_login(token=f"jwt-{login_count}")
+        if request.url.path == "/api/song/song-1":
+            song_calls += 1
+            auth_hdr = request.headers["x-nd-authorization"]
+            seen_auth_headers.append(auth_hdr)
+            if song_calls == 1:
+                assert auth_hdr == "Bearer jwt-1"
+                return _ok_native_song(
+                    path="track.mp3",
+                    headers={"X-Nd-Authorization": "jwt-rotated"},
+                )
+            if song_calls == 2:
+                assert auth_hdr == "Bearer jwt-rotated"
+                return _ok_native_song(path="track.mp3")
+            if song_calls == 3:
+                assert auth_hdr == "Bearer jwt-rotated"
+                return httpx.Response(401, json={"error": "Not authenticated"})
+            assert auth_hdr == "Bearer jwt-2"
+            return _ok_native_song(path="track.mp3")
+        raise AssertionError(f"Unexpected request: {request.url}")
+
+    cfg = Settings(
+        api_music_dir=tmp_path,
+        navidrome_admin_user="AKRAM",
+        navidrome_admin_password=SecretStr("admin-pw"),
+    )
+    with TestClient(create_app(cfg, http_client=_make_mock_client(handler))) as client:
+        assert client.get("/lyrics/song-1", auth=("alice", "pw")).status_code == 200
+        assert client.get("/lyrics/song-1", auth=("alice", "pw")).status_code == 200
+        assert client.get("/lyrics/song-1", auth=("alice", "pw")).status_code == 200
+
+    assert login_count == 2
+    assert seen_auth_headers == [
+        "Bearer jwt-1",
+        "Bearer jwt-rotated",
+        "Bearer jwt-rotated",
+        "Bearer jwt-2",
+    ]
+
+
+def test_native_login_falls_back_to_caller_basic_when_admin_fails(tmp_path: Path) -> None:
+    """When admin /auth/login returns 401, native API falls back to caller Basic credentials."""
+    (tmp_path / "track.mp3").write_bytes(b"ID3")
+    tried_logins: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/ping.view":
+            return _ok_ping()
+        if request.url.path == "/auth/login":
+            body = json.loads(request.content.decode("utf-8"))
+            tried_logins.append((body["username"], body["password"]))
+            if body["password"] == "stale-admin":
+                return httpx.Response(401, json={"error": "Invalid username or password"})
+            return _ok_native_login(token="jwt-caller")
+        if request.url.path == "/api/song/song-1":
+            assert request.headers["x-nd-authorization"] == "Bearer jwt-caller"
+            return _ok_native_song(path="track.mp3")
+        raise AssertionError(f"Unexpected request: {request.url}")
+
+    cfg = Settings(
+        api_music_dir=tmp_path,
+        navidrome_admin_user="AKRAM",
+        navidrome_admin_password=SecretStr("stale-admin"),
+    )
+    with TestClient(create_app(cfg, http_client=_make_mock_client(handler))) as client:
+        resp = client.get("/lyrics/song-1", auth=("AKRAM", "real-caller-pw"))
+
+    assert resp.status_code == 200
+    assert tried_logins == [("AKRAM", "stale-admin"), ("AKRAM", "real-caller-pw")]
+
+
+def test_native_leading_music_dir_prefix_and_escape_rejection(tmp_path: Path) -> None:
+    """Matching music_dir prefix is stripped safely; traversal and sibling prefixes are 400."""
+    library = tmp_path / "music"
+    sibling = tmp_path / "music2"
+    library.mkdir()
+    sibling.mkdir()
+    (library / "track.mp3").write_bytes(b"ID3")
+    (sibling / "secret.mp3").write_bytes(b"ID3")
+
+    returned_path = f"{library.as_posix()}/track.mp3"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/ping.view":
+            return _ok_ping()
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/song-1":
+            return _ok_native_song(path=returned_path)
+        raise AssertionError(f"Unexpected request: {request.url}")
+
+    cfg = Settings(api_music_dir=library)
+    with TestClient(create_app(cfg, http_client=_make_mock_client(handler))) as client:
+        assert client.get("/lyrics/song-1", auth=("alice", "pw")).status_code == 200
+
+        for bad in (
+            f"{library.as_posix()}/../music2/secret.mp3",
+            f"{sibling.as_posix()}/secret.mp3",
+            library.as_posix(),
+            f"{library.as_posix()}/./track.mp3",
+            "/etc/passwd",
+        ):
+            returned_path = bad
+            assert client.get("/lyrics/song-1", auth=("alice", "pw")).status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("status_code", "payload", "expected_status"),
+    [
+        (404, {"error": "not found"}, 404),
+        (500, {"error": "data not found"}, 404),
+        (500, {"error": "database locked"}, 503),
+    ],
+)
+def test_native_song_missing_and_server_errors(
+    tmp_path: Path,
+    status_code: int,
+    payload: dict[str, str],
+    expected_status: int,
+) -> None:
+    """Native 404 and Navidrome 0.61.2 500 'data not found' map to 404; other 500 maps to 503."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/ping.view":
+            return _ok_ping()
+        if request.url.path == "/auth/login":
+            return _ok_native_login()
+        if request.url.path == "/api/song/missing-id":
+            return httpx.Response(status_code, json=payload)
+        raise AssertionError(f"Unexpected request: {request.url}")
+
+    cfg = Settings(api_music_dir=tmp_path)
+    with TestClient(create_app(cfg, http_client=_make_mock_client(handler))) as client:
+        resp = client.get("/lyrics/missing-id", auth=("alice", "pw"))
+
+    assert resp.status_code == expected_status
+
+
+def test_subsonic_fallback_returns_502_when_native_unavailable_and_path_synthetic(
+    tmp_path: Path,
+) -> None:
+    """Without native login, a synthetic Subsonic path missing on disk returns 502 (not 404)."""
+    (tmp_path / "real-filename.mp3").write_bytes(b"ID3")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/rest/ping.view":
+            return _ok_ping()
+        if request.url.path == "/auth/login":
+            return httpx.Response(401, json={"error": "Invalid username or password"})
+        if request.url.path == "/rest/getSong.view":
+            return _ok_song(path="Artist/Album/Synthetic Title.mp3")
+        raise AssertionError(f"Unexpected request: {request.url}")
+
+    cfg = Settings(
+        api_music_dir=tmp_path,
+        navidrome_admin_user="AKRAM",
+        navidrome_admin_password=SecretStr("stale"),
+    )
+    headers = {"X-Subsonic-User": "AKRAM", "X-Subsonic-Token": "tok", "X-Subsonic-Salt": "salt"}
+    with TestClient(create_app(cfg, http_client=_make_mock_client(handler))) as client:
+        resp = client.get("/lyrics/song-1", headers=headers)
+
+    assert resp.status_code == 502

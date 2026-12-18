@@ -17,6 +17,7 @@ from app.auth import (
 )
 from app.config import Settings, get_settings
 from app.ingest import save_upload_file, trigger_navidrome_scan
+from app.lyrics import NavidromeJwtCache
 from app.lyrics import router as lyrics_router
 
 
@@ -70,6 +71,7 @@ def create_app(
         lifespan=lifespan,
     )
     application.state.settings = resolved_settings
+    application.state.navidrome_jwt_cache = NavidromeJwtCache()
     if http_client is not None:
         application.state.http_client = http_client
 

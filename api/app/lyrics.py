@@ -1,12 +1,16 @@
 """Synced lyrics lookup (LRCLIB), local .lrc storage, and /lyrics endpoints."""
 
+import asyncio
+import hashlib
 import os
 import re
 import tempfile
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, status
@@ -27,6 +31,7 @@ from app.ingest import ALLOWED_AUDIO_EXTENSIONS, trigger_navidrome_scan
 
 _MAX_SONG_ID_LEN = 256
 _MAX_LRC_BYTES = 512 * 1024
+_MAX_JWT_CACHE_ENTRIES = 16
 _UNKNOWN_TAGS = frozenset(
     {"[unknown artist]", "[unknown album]", "unknown artist", "unknown album"}
 )
@@ -41,7 +46,7 @@ router = APIRouter(prefix="/lyrics", tags=["lyrics"])
 
 @dataclass(frozen=True, slots=True)
 class SongMetadata:
-    """Track metadata returned by Navidrome Subsonic getSong.view."""
+    """Track metadata and filesystem path returned by Navidrome."""
 
     song_id: str
     path: str
@@ -49,6 +54,65 @@ class SongMetadata:
     artist: str
     album: str
     duration: float | None
+
+
+class NavidromeJwtCache:
+    """Bounded in-memory cache of Navidrome native API JWTs keyed by credential digest."""
+
+    def __init__(self, max_entries: int = _MAX_JWT_CACHE_ENTRIES) -> None:
+        self._max_entries = max_entries
+        self._tokens: OrderedDict[tuple[str, str], str] = OrderedDict()
+        self._lock = asyncio.Lock()
+
+    async def get(self, key: tuple[str, str]) -> str | None:
+        """Return a cached JWT for key, or None if absent."""
+        async with self._lock:
+            token = self._tokens.get(key)
+            if token is not None:
+                self._tokens.move_to_end(key)
+            return token
+
+    async def set(self, key: tuple[str, str], token: str) -> None:
+        """Store or refresh a JWT for key (stripping any optional Bearer prefix)."""
+        cleaned = _strip_bearer_prefix(token)
+        if not cleaned:
+            return
+        async with self._lock:
+            self._tokens[key] = cleaned
+            self._tokens.move_to_end(key)
+            while len(self._tokens) > self._max_entries:
+                self._tokens.popitem(last=False)
+
+    async def invalidate(self, key: tuple[str, str], expected_token: str | None = None) -> None:
+        """Remove a cached JWT if it still matches expected_token (or unconditionally if None)."""
+        async with self._lock:
+            current = self._tokens.get(key)
+            if current is None:
+                return
+            if expected_token is None or current == _strip_bearer_prefix(expected_token):
+                del self._tokens[key]
+
+
+def _strip_bearer_prefix(raw: str) -> str:
+    cleaned = raw.strip()
+    if cleaned.lower().startswith("bearer "):
+        return cleaned[7:].strip()
+    return cleaned
+
+
+def _jwt_cache_key(username: str, password: str) -> tuple[str, str]:
+    digest = hashlib.sha256(password.encode("utf-8")).hexdigest()
+    return username, digest
+
+
+def get_jwt_cache(request: Request) -> NavidromeJwtCache:
+    """Retrieve the app-scoped NavidromeJwtCache, creating one lazily if absent."""
+    cache = getattr(request.app.state, "navidrome_jwt_cache", None)
+    if isinstance(cache, NavidromeJwtCache):
+        return cache
+    created = NavidromeJwtCache()
+    request.app.state.navidrome_jwt_cache = created
+    return created
 
 
 @dataclass(frozen=True, slots=True)
@@ -199,13 +263,193 @@ def validate_song_id(raw_song_id: str) -> str:
     return song_id
 
 
-async def get_navidrome_song(
+def _candidate_native_logins(
+    settings: Settings,
+    creds: SubsonicCredentials,
+) -> list[tuple[str, str]]:
+    """Return ordered (username, password) pairs for Navidrome native /auth/login."""
+    candidates: list[tuple[str, str]] = []
+    admin_user = settings.navidrome_admin_user.strip()
+    admin_pass = settings.navidrome_admin_password.get_secret_value()
+    if admin_user and admin_pass and admin_user != "changeme" and admin_pass != "changeme":
+        candidates.append((admin_user, admin_pass))
+    if creds.password is not None:
+        caller = (creds.username, creds.password)
+        if caller not in candidates:
+            candidates.append(caller)
+    return candidates
+
+
+async def _native_login(
+    username: str,
+    password: str,
+    settings: Settings,
+    http_client: httpx.AsyncClient,
+) -> str | None:
+    """Authenticate against Navidrome POST /auth/login; returns None on 401/403."""
+    url = f"{settings.api_navidrome_url.rstrip('/')}/auth/login"
+    try:
+        response = await http_client.post(
+            url,
+            json={"username": username, "password": password},
+            headers={"Accept": "application/json"},
+            timeout=settings.api_navidrome_timeout_seconds,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Navidrome service unavailable",
+        ) from exc
+
+    if response.status_code in (401, 403):
+        return None
+    if response.status_code >= 500:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Navidrome service unavailable",
+        )
+    if response.status_code != 200:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Unexpected response from Navidrome login",
+        )
+
+    try:
+        payload = response.json()
+        raw_token = payload["token"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Invalid response from Navidrome login",
+        ) from exc
+
+    if not isinstance(raw_token, str) or not raw_token.strip():
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Navidrome login response missing token",
+        )
+    return _strip_bearer_prefix(raw_token)
+
+
+def _is_native_not_found(response: httpx.Response) -> bool:
+    if response.status_code == 404:
+        return True
+    if response.status_code == 500:
+        try:
+            payload = response.json()
+        except ValueError:
+            return False
+        error_text = payload.get("error") if isinstance(payload, dict) else None
+        return isinstance(error_text, str) and "data not found" in error_text.lower()
+    return False
+
+
+async def _fetch_native_song_with_token(
+    song_url: str,
+    token: str,
+    settings: Settings,
+    http_client: httpx.AsyncClient,
+) -> httpx.Response:
+    try:
+        return await http_client.get(
+            song_url,
+            headers={
+                "X-Nd-Authorization": f"Bearer {token}",
+                "Accept": "application/json",
+            },
+            timeout=settings.api_navidrome_timeout_seconds,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Navidrome service unavailable",
+        ) from exc
+
+
+async def get_navidrome_song_native(
+    song_id: str,
+    login_creds: list[tuple[str, str]],
+    settings: Settings,
+    http_client: httpx.AsyncClient,
+    jwt_cache: NavidromeJwtCache,
+) -> SongMetadata | None:
+    """Fetch a song's real path via Navidrome native GET /api/song/{id} with JWT caching."""
+    song_url = f"{settings.api_navidrome_url.rstrip('/')}/api/song/{quote(song_id, safe='')}"
+    for username, password in login_creds:
+        cache_key = _jwt_cache_key(username, password)
+        token = await jwt_cache.get(cache_key)
+        used_cached = token is not None
+        if token is None:
+            token = await _native_login(username, password, settings, http_client)
+            if token is None:
+                continue
+            await jwt_cache.set(cache_key, token)
+
+        response = await _fetch_native_song_with_token(song_url, token, settings, http_client)
+        if response.status_code == 401 and used_cached:
+            await jwt_cache.invalidate(cache_key, expected_token=token)
+            token = await _native_login(username, password, settings, http_client)
+            if token is None:
+                continue
+            await jwt_cache.set(cache_key, token)
+            response = await _fetch_native_song_with_token(song_url, token, settings, http_client)
+
+        rotated = response.headers.get("x-nd-authorization")
+        if rotated and response.status_code not in (401, 403):
+            await jwt_cache.set(cache_key, rotated)
+
+        if response.status_code in (401, 403):
+            await jwt_cache.invalidate(cache_key, expected_token=token)
+            continue
+        if _is_native_not_found(response):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Song not found in Navidrome",
+            )
+        if response.status_code >= 500:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Navidrome service unavailable",
+            )
+        if response.status_code != 200:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Unexpected response from Navidrome song API",
+            )
+
+        try:
+            song = response.json()
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Invalid response from Navidrome song API",
+            ) from exc
+
+        if not isinstance(song, dict) or not isinstance(song.get("path"), str):
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Navidrome song API response missing track path",
+            )
+
+        return SongMetadata(
+            song_id=song_id,
+            path=song["path"],
+            title=_clean_tag(song.get("title")),
+            artist=_clean_tag(song.get("artist")),
+            album=_clean_tag(song.get("album")),
+            duration=_parse_duration(song.get("duration")),
+        )
+
+    return None
+
+
+async def get_navidrome_song_subsonic(
     song_id: str,
     creds: SubsonicCredentials,
     settings: Settings,
     http_client: httpx.AsyncClient,
 ) -> SongMetadata:
-    """Fetch a song's metadata and relative path from Navidrome getSong.view."""
+    """Fetch a song's metadata and path from Navidrome Subsonic getSong.view."""
     url = f"{settings.api_navidrome_url.rstrip('/')}/rest/getSong.view"
     params = build_subsonic_params(creds, settings, extra={"id": song_id})
     try:
@@ -284,6 +528,77 @@ async def get_navidrome_song(
         album=_clean_tag(song.get("album")),
         duration=_parse_duration(song.get("duration")),
     )
+
+
+def normalize_navidrome_song_path(raw_song_path: str, music_dir: Path) -> str:
+    """Strip a matching leading music_dir prefix while rejecting traversal segments."""
+    if not raw_song_path.startswith("/") or "\x00" in raw_song_path or "\\" in raw_song_path:
+        return raw_song_path
+    segments = raw_song_path.split("/")[1:]
+    if not segments or any(part in ("", ".", "..") for part in segments):
+        return raw_song_path
+
+    candidate = PurePosixPath(raw_song_path)
+    roots = [PurePosixPath(music_dir.as_posix())]
+    if music_dir.exists():
+        resolved_root = PurePosixPath(music_dir.resolve().as_posix())
+        if resolved_root not in roots:
+            roots.append(resolved_root)
+
+    for root in roots:
+        if candidate.is_relative_to(root) and candidate != root:
+            return candidate.relative_to(root).as_posix()
+    return raw_song_path
+
+
+async def get_navidrome_song(
+    song_id: str,
+    creds: SubsonicCredentials,
+    settings: Settings,
+    http_client: httpx.AsyncClient,
+    jwt_cache: NavidromeJwtCache | None = None,
+) -> tuple[SongMetadata, bool]:
+    """Fetch song metadata; prefers Navidrome native API, returning (song, used_native)."""
+    login_creds = _candidate_native_logins(settings, creds)
+    if login_creds:
+        cache = jwt_cache or NavidromeJwtCache()
+        native_song = await get_navidrome_song_native(
+            song_id=song_id,
+            login_creds=login_creds,
+            settings=settings,
+            http_client=http_client,
+            jwt_cache=cache,
+        )
+        if native_song is not None:
+            return native_song, True
+
+    subsonic_song = await get_navidrome_song_subsonic(song_id, creds, settings, http_client)
+    return subsonic_song, False
+
+
+async def resolve_navidrome_song_and_paths(
+    song_id: str,
+    creds: SubsonicCredentials,
+    settings: Settings,
+    http_client: httpx.AsyncClient,
+    jwt_cache: NavidromeJwtCache,
+) -> tuple[SongMetadata, Path, Path, Path]:
+    """Resolve song metadata and verified on-disk (root, audio_path, lrc_path)."""
+    song, used_native = await get_navidrome_song(song_id, creds, settings, http_client, jwt_cache)
+    normalized = normalize_navidrome_song_path(song.path, settings.api_music_dir)
+    try:
+        root, audio_path, lrc_path = resolve_song_paths(settings.api_music_dir, normalized)
+    except HTTPException as exc:
+        if not used_native and exc.status_code == status.HTTP_404_NOT_FOUND:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=(
+                    "Unable to resolve real audio file path from Navidrome: native API login is "
+                    "unavailable and Subsonic returned a path missing under the music library"
+                ),
+            ) from exc
+        raise
+    return song, root, audio_path, lrc_path
 
 
 def resolve_song_paths(music_dir: Path, raw_song_path: str) -> tuple[Path, Path, Path]:
@@ -676,8 +991,10 @@ async def get_lyrics(
     """Read local .lrc sidecar lyrics for a Navidrome song ID."""
     clean_id = validate_song_id(song_id)
     creds = extract_credentials(request)
-    song = await get_navidrome_song(clean_id, creds, cfg, client)
-    root, _audio_path, lrc_path = resolve_song_paths(cfg.api_music_dir, song.path)
+    jwt_cache = get_jwt_cache(request)
+    _song, root, _audio_path, lrc_path = await resolve_navidrome_song_and_paths(
+        clean_id, creds, cfg, client, jwt_cache
+    )
     local = read_local_lyrics(root, lrc_path)
     return LyricsReadResponse(
         song_id=clean_id,
@@ -714,8 +1031,10 @@ async def fetch_lyrics(
     full_scan = bool(payload.full_scan) if payload is not None else False
 
     creds = extract_credentials(request)
-    song = await get_navidrome_song(clean_id, creds, cfg, client)
-    root, _audio_path, lrc_path = resolve_song_paths(cfg.api_music_dir, song.path)
+    jwt_cache = get_jwt_cache(request)
+    song, root, _audio_path, lrc_path = await resolve_navidrome_song_and_paths(
+        clean_id, creds, cfg, client, jwt_cache
+    )
     local = read_local_lyrics(root, lrc_path)
 
     if local.status != "missing" and not effective_force:
