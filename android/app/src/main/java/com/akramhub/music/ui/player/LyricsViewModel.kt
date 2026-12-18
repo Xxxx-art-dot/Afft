@@ -40,11 +40,8 @@ sealed interface LyricsUiState {
 
     data class NotFound(val songId: String, val message: String? = null) : LyricsUiState
 
-    data class Error(
-        val songId: String,
-        val message: String,
-        val isAuthError: Boolean = false
-    ) : LyricsUiState
+    data class Error(val songId: String, val message: String, val isAuthError: Boolean = false) :
+        LyricsUiState
 }
 
 @HiltViewModel
