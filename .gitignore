@@ -6,6 +6,11 @@ local.properties
 keystore.properties
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.pk8
 
 # Data / media
 /data/

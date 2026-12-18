@@ -8,7 +8,10 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 - Tailscale runs as a userspace container (no host `tailscaled`) — see conflict check below.
 - Music source: owner's phone; total size **not known yet**. Start with **20 test songs**; plan storage once the size is known.
 - Song transfer: **Taildrop** (phone share menu → `music-tailscale` container inbox → `/srv/music`).
-- Tailscale: **userspace container** `music-tailscale`. Owner adds the auth key to `.env` as `TS_AUTHKEY` personally (agent never generates, reads out or prints it).
+- Tailscale: **userspace container** `music-tailscale`. Owner adds the auth key to `.env` as `TS_AUTHKEY` personally (agent never generates, reads out or prints it). **Done (step 0.4).**
+- Accounts: admin + owner Navidrome accounts created (step 1.2); small group (owner + family/friends) per `AGENTS.md`.
+- Android app: `com.akramhub.music` ("AKRAM HUB"), `minSdk 26` (Android 8.0+), distributed via sideloaded APK (no Play Store).
+- Git remote: GitHub (`origin`), with Android CI in `.github/workflows/android-ci.yml`.
 - DJ chat LLM: the **existing `ai-proxy` on 127.0.0.1:4000, used as-is, never modified** (no config, restart, network or image changes). How our container reaches a host-loopback-only port is decided in Phase 8 after read-only inspection.
 - DJ language: **understands Algerian Darija in Arabic script and Arabizi (Latin + digits like 3, 7, 9); always replies in Arabic script.**
 - MySQL backup user: `music_backup@localhost`, read-only, random password in `.env`, no restart. **Done (step 0.2).**
@@ -43,8 +46,8 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 - [x] 4.1 Skeleton: Compose, M3, Hilt, version catalog, ktlint, CI build (`android/` `com.akramhub.music` "AKRAM HUB", `minSdk 26` / `compileSdk 36`, `libs.versions.toml`, `.editorconfig` + `ktlint` `14.0.1`, `.github/workflows/android-ci.yml`; TOML/XML/YAML/catalog validated locally, Gradle build runs on dev/CI)
 - [x] 4.2 Login: server URL (`*.ts.net`) + user/password, Subsonic token auth, secure storage (`ServerUrlValidator`, `SubsonicAuth` salt+MD5 `/rest/ping.view`, optional `/api/auth/me`, DataStore + Android Keystore AES-256-GCM, `LoginScreen`/`LoginViewModel` + unit tests; TOML/XML/catalog/style validated locally, Gradle build runs on dev/CI)
 - [x] 4.3 Subsonic client: artists, albums, search (`SubsonicClient`/`RetrofitSubsonicClient`, `SubsonicRepository`/`DefaultSubsonicRepository`, `SubsonicUrlBuilder` for `getArtists`/`getArtist`/`getAlbumList2`/`getAlbum`/`search3`/`getCoverArt` with per-request `SubsonicAuth` token+salt, error mapping, Hilt bindings, unit tests; ktlint/style validated locally, Gradle build runs on dev/CI)
-- [x] 4.4 Library UI + Media3 playback service, notification, lock screen, queue (Part A `f46cfe2`: Compose navigation, Artists/Albums/Search/detail screens, Coil cover art, CI #11 green; Part B: `SubsonicUrlBuilder.streamUrl` / `SubsonicRepository.getStreamUrl` with fresh salt+MD5 per request, `PlaybackService` `MediaSessionService` foreground service + manifest permissions/declaration, `PlaybackQueueManager`, `Media3PlaybackController`, `PlaybackViewModel`, `MiniPlayerBar`, `NowPlayingScreen`, JVM unit tests; XML/catalog/ktlint-style validated locally, Gradle build runs on dev/CI)
-- [ ] 4.5 Mini-player + Now Playing; signed APK (keystore off-repo), sideload
+- [x] 4.4 Library UI + Media3 playback service, notification, lock screen, queue (Part A `f46cfe2`: Compose navigation, Artists/Albums/Search/detail screens, Coil cover art, CI #11 green; Part B `db2c422`: `SubsonicUrlBuilder.streamUrl` / `SubsonicRepository.getStreamUrl` with fresh salt+MD5 per request, `PlaybackService` `MediaSessionService` foreground service + manifest permissions/declaration, `PlaybackQueueManager`, `Media3PlaybackController`, `PlaybackViewModel`, `MiniPlayerBar`, `NowPlayingScreen`, JVM unit tests; CI #12 green, device-verified: playback, queue, mini-player, Now Playing, notification, and lock screen all work)
+- [x] 4.5 Mini-player + Now Playing; signed APK (keystore off-repo), sideload (`MiniPlayerBar` + `NowPlayingScreen` done in `db2c422`; optional env-driven release signing wired in `android/app/build.gradle.kts` and `.github/workflows/android-ci.yml`, `docs/android-signing.md` added, `.gitignore` checked/tightened for keystore/key files; YAML/ktlint-style validated locally, Gradle build runs on dev/CI; **pending owner:** generate off-repo keystore, add GitHub Actions Secrets, build/trigger signed release APK, and sideload)
 
 ## Phase 5 — Synced lyrics
 - [ ] 5.1 FastAPI: fetch from LRCLIB, store `.lrc` next to the audio, Navidrome rescan
@@ -86,6 +89,3 @@ Status: **in progress.** Each step = plan → approval → backup (AGENTS.md §2
 
 ## Open questions
 1. Total music size (needed before importing beyond the 20 test songs).
-2. `TS_AUTHKEY` in `.env` — owner to add before step 0.4.
-3. Users: how many accounts? Android: sideload only? Min Android version?
-4. Git remote: local only or a private remote?

@@ -24,9 +24,40 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Optional env-driven release signing; see docs/android-signing.md.
+    val keystorePath = providers.environmentVariable("ANDROID_KEYSTORE_PATH").orNull?.trim()
+    val keystorePassword = providers.environmentVariable("ANDROID_KEYSTORE_PASSWORD").orNull
+    val keystoreAlias = providers.environmentVariable("ANDROID_KEY_ALIAS").orNull?.trim()
+    val keystoreKeyPassword = providers.environmentVariable("ANDROID_KEY_PASSWORD").orNull
+    val signingValues = listOf(
+        keystorePath,
+        keystorePassword,
+        keystoreAlias,
+        keystoreKeyPassword
+    )
+    val signingVarCount = signingValues.count { !it.isNullOrEmpty() }
+    val hasReleaseSigning = signingVarCount == signingValues.size
+    if (signingVarCount > 0 && !hasReleaseSigning) {
+        logger.warn("Partial release signing env vars set; skipping release signingConfig.")
+    }
+
+    if (hasReleaseSigning) {
+        signingConfigs {
+            create("release") {
+                storeFile = rootProject.file(requireNotNull(keystorePath))
+                storePassword = requireNotNull(keystorePassword)
+                keyAlias = requireNotNull(keystoreAlias)
+                keyPassword = requireNotNull(keystoreKeyPassword)
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
