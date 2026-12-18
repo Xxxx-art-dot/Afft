@@ -81,14 +81,20 @@ services:
       API_NAVIDROME_URL: ${API_NAVIDROME_URL:-http://music-navidrome:4533}
       API_WORKERS: ${API_WORKERS:-1}
       API_MUSIC_DIR: ${API_MUSIC_DIR:-/music}
+      API_DATA_DIR: ${API_DATA_DIR:-/data}
+      API_STEMS_DIR: ${API_STEMS_DIR:-/stems}
       API_MAX_UPLOAD_MB: ${API_MAX_UPLOAD_MB:-100}
       API_LRCLIB_URL: ${API_LRCLIB_URL:-https://lrclib.net}
       API_LRCLIB_TIMEOUT_SECONDS: ${API_LRCLIB_TIMEOUT_SECONDS:-10}
       API_LRCLIB_USER_AGENT: ${API_LRCLIB_USER_AGENT:-AKRAM-HUB-Companion/0.1.0 (https://github.com/local/music-project; self-hosted)}
+      SEPARATION_WINDOW_START: ${SEPARATION_WINDOW_START:-01:00}
+      SEPARATION_WINDOW_END: ${SEPARATION_WINDOW_END:-06:00}
       NAVIDROME_ADMIN_USER: ${NAVIDROME_ADMIN_USER:-}
       NAVIDROME_ADMIN_PASSWORD: ${NAVIDROME_ADMIN_PASSWORD:-}
     volumes:
       - ${MUSIC_LIBRARY_PATH:-/mnt/volume-us-4qg0s/music-project/library}:/music:rw
+      - ${API_DATA_HOST_PATH:-/mnt/volume-us-4qg0s/music-project/data}:/data:rw
+      - ${MUSIC_STEMS_PATH:-/mnt/volume-us-4qg0s/music-project/stems}:/stems:ro
     networks: [music_net]
     mem_limit: 256m
     memswap_limit: 256m

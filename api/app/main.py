@@ -17,6 +17,8 @@ from app.auth import (
 )
 from app.config import Settings, get_settings
 from app.ingest import save_upload_file, trigger_navidrome_scan
+from app.karaoke import SeparationQueueStore
+from app.karaoke import router as karaoke_router
 from app.lyrics import NavidromeJwtCache
 from app.lyrics import router as lyrics_router
 
@@ -56,6 +58,10 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        if resolved_settings.api_data_dir.is_dir():
+            queue_store = SeparationQueueStore(resolved_settings.api_data_dir / "api.db")
+            queue_store.init_db()
+            application.state.separation_queue_store = queue_store
         owns_client = http_client is None
         client = http_client or httpx.AsyncClient()
         application.state.http_client = client
@@ -128,6 +134,7 @@ def create_app(
         )
 
     application.include_router(lyrics_router)
+    application.include_router(karaoke_router)
 
     return application
 

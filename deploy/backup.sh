@@ -16,6 +16,7 @@ env_get() { [[ -f "$ENV_FILE" ]] && grep -E "^$1=" "$ENV_FILE" | tail -1 | cut -
 
 BACKUP_DIR="${BACKUP_DIR:-$(env_get BACKUP_DIR)}"; BACKUP_DIR="${BACKUP_DIR:-/root/backups/pre-change}"
 BACKUP_KEEP="${BACKUP_KEEP:-$(env_get BACKUP_KEEP)}"; BACKUP_KEEP="${BACKUP_KEEP:-7}"
+API_DATA_HOST_PATH="${API_DATA_HOST_PATH:-$(env_get API_DATA_HOST_PATH)}"; API_DATA_HOST_PATH="${API_DATA_HOST_PATH:-/mnt/volume-us-4qg0s/music-project/data}"
 N8N_DATA=/root/n8n_data
 CLP_DB=/home/clp/htdocs/app/data/db.sq3
 MIN_FREE_GB=5
@@ -73,8 +74,22 @@ gzip "$DEST/navidrome.db"
 tar --exclude='./cache' --exclude='cache' --exclude='./navidrome.db*' --exclude='navidrome.db*' \
   -czf "$DEST/navidrome_data.tar.gz" -C "$ND_VOL" .
 
+# --- 5. Companion API SQLite DB (online backup if present) ---
+API_DB_INCLUDED=0
+if [[ -f "$API_DATA_HOST_PATH/api.db" ]]; then
+  log "Companion API SQLite..."
+  sqlite3 "$API_DATA_HOST_PATH/api.db" ".timeout 5000" ".backup '$DEST/api.db'"
+  sqlite3 "file:${DEST}/api.db?immutable=1" "PRAGMA integrity_check;" | grep -qx "ok" || die "api.db integrity check failed"
+  gzip "$DEST/api.db"
+  API_DB_INCLUDED=1
+fi
+
 # --- verify ---
-for f in mysql.sql.gz n8n_data.tar.gz cloudpanel.sq3.gz etc_nginx_mysql.tar.gz navidrome.db.gz navidrome_data.tar.gz; do
+VERIFY_FILES=(mysql.sql.gz n8n_data.tar.gz cloudpanel.sq3.gz etc_nginx_mysql.tar.gz navidrome.db.gz navidrome_data.tar.gz)
+if [[ "$API_DB_INCLUDED" -eq 1 ]]; then
+  VERIFY_FILES+=(api.db.gz)
+fi
+for f in "${VERIFY_FILES[@]}"; do
   [[ -s "$DEST/$f" ]] || die "$f missing or empty"
   gzip -t "$DEST/$f" || die "$f corrupt"
 done
