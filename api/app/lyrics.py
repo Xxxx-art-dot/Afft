@@ -31,6 +31,7 @@ from app.ingest import ALLOWED_AUDIO_EXTENSIONS, trigger_navidrome_scan
 
 _MAX_SONG_ID_LEN = 256
 _MAX_LRC_BYTES = 512 * 1024
+_MAX_MANUAL_LRC_BYTES = 256 * 1024
 _MAX_JWT_CACHE_ENTRIES = 16
 _UNKNOWN_TAGS = frozenset(
     {"[unknown artist]", "[unknown album]", "unknown artist", "unknown album"}
@@ -38,6 +39,7 @@ _UNKNOWN_TAGS = frozenset(
 _LRC_TIMESTAMP_RE = re.compile(r"^\s*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]", re.MULTILINE)
 _TOKEN_RE = re.compile(r"[^\W_]+", re.UNICODE)
 
+SavedLyricsStatus = Literal["synced", "plain"]
 LocalLyricsStatus = Literal["synced", "plain", "missing"]
 FetchLyricsStatus = Literal["synced", "plain", "instrumental", "not_found", "exists"]
 
@@ -159,6 +161,41 @@ class LyricsReadResponse(BaseModel):
     updated_at: str | None = None
 
 
+class LyricsSaveRequest(BaseModel):
+    """Request payload for saving manually edited or synced lyrics."""
+
+    content: str = Field(..., description="UTF-8 lyrics text (plain or LRC-timestamped).")
+    overwrite: bool = Field(
+        default=True,
+        description="Replace an existing .lrc file when true; return 409 when false.",
+    )
+    allow_downgrade: bool = Field(
+        default=False,
+        description="Allow overwriting an existing synced .lrc file with plain text.",
+    )
+    full_scan: bool = Field(
+        default=False,
+        description="Trigger a full Navidrome scan instead of an incremental scan.",
+    )
+
+
+class LyricsSaveResponse(BaseModel):
+    """Response payload for saving manually edited or synced lyrics."""
+
+    song_id: str
+    status: SavedLyricsStatus
+    saved: bool = True
+    overwritten: bool = False
+    existing_status: LocalLyricsStatus = "missing"
+    lrc_path: str
+    size_bytes: int
+    updated_at: str
+    saved_by: str
+    scan_triggered: bool = False
+    scanning: bool = False
+    scan_count: int | None = None
+
+
 class LyricsFetchRequest(BaseModel):
     """Optional request body overrides for fetching lyrics from LRCLIB."""
 
@@ -241,9 +278,57 @@ def _has_synced_timestamps(content: str) -> bool:
     return bool(_LRC_TIMESTAMP_RE.search(content))
 
 
+def _classify_lyrics(content: str) -> SavedLyricsStatus:
+    """Classify non-empty lyrics content as synced or plain."""
+    return "synced" if _has_synced_timestamps(content) else "plain"
+
+
+def _format_mtime(mtime: float) -> str:
+    return datetime.fromtimestamp(mtime, tz=UTC).isoformat()
+
+
 def _normalize_lrc_content(content: str) -> str:
     cleaned = content.replace("\r\n", "\n").replace("\r", "\n").lstrip("\ufeff")
     return cleaned.rstrip("\n") + "\n"
+
+
+def _prepare_manual_lrc_content(raw_content: str) -> str:
+    """Validate and normalize manually submitted UTF-8 lyrics text."""
+    try:
+        raw_size = len(raw_content.encode("utf-8"))
+    except UnicodeEncodeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Lyrics content must be valid UTF-8",
+        ) from exc
+    if raw_size > _MAX_MANUAL_LRC_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"Lyrics content exceeds maximum allowed size ({_MAX_MANUAL_LRC_BYTES} bytes)",
+        )
+    if "\x00" in raw_content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Lyrics content must not contain null bytes",
+        )
+    normalized = _normalize_lrc_content(raw_content)
+    if not normalized.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Lyrics content must not be empty",
+        )
+    if len(normalized.encode("utf-8")) > _MAX_MANUAL_LRC_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=f"Lyrics content exceeds maximum allowed size ({_MAX_MANUAL_LRC_BYTES} bytes)",
+        )
+    return normalized
+
+
+def _manual_exists_detail(local: LocalLyrics) -> str:
+    if local.status == "missing":
+        return "An existing .lrc entry blocks creation; set overwrite=true to replace it."
+    return f"Existing {local.status} .lrc file already exists; set overwrite=true to replace it."
 
 
 def validate_song_id(raw_song_id: str) -> str:
@@ -719,8 +804,8 @@ def read_local_lyrics(root: Path, lrc_path: Path) -> LocalLyrics:
         ) from exc
 
     rel_path = lrc_path.relative_to(root).as_posix()
-    updated_at = datetime.fromtimestamp(stat_result.st_mtime, tz=UTC).isoformat()
-    lyrics_status: LocalLyricsStatus = "synced" if _has_synced_timestamps(content) else "plain"
+    updated_at = _format_mtime(stat_result.st_mtime)
+    lyrics_status: LocalLyricsStatus = _classify_lyrics(content)
     return LocalLyrics(
         status=lyrics_status,
         lrc_path=rel_path,
@@ -730,14 +815,22 @@ def read_local_lyrics(root: Path, lrc_path: Path) -> LocalLyrics:
     )
 
 
-def write_lrc_atomic(lrc_path: Path, content: str, *, force: bool) -> tuple[str, int, bool]:
+def write_lrc_atomic(
+    lrc_path: Path,
+    content: str,
+    *,
+    force: bool,
+    max_bytes: int = _MAX_LRC_BYTES,
+    too_large_status: int = status.HTTP_502_BAD_GATEWAY,
+    too_large_detail: str = "LRCLIB lyrics payload exceeds maximum allowed size",
+) -> tuple[str, int, bool]:
     """Atomically write UTF-8 .lrc content beside the audio file."""
     normalized = _normalize_lrc_content(content)
     data = normalized.encode("utf-8")
-    if len(data) > _MAX_LRC_BYTES:
+    if len(data) > max_bytes:
         raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="LRCLIB lyrics payload exceeds maximum allowed size",
+            status_code=too_large_status,
+            detail=too_large_detail,
         )
     if lrc_path.is_dir():
         raise HTTPException(
@@ -1003,6 +1096,86 @@ async def get_lyrics(
         content=local.content,
         size_bytes=local.size_bytes,
         updated_at=local.updated_at,
+    )
+
+
+@router.put("/{song_id}", response_model=LyricsSaveResponse)
+async def save_lyrics(
+    song_id: str,
+    request: Request,
+    payload: Annotated[LyricsSaveRequest, Body()],
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+    cfg: Annotated[Settings, Depends(get_app_settings)],
+    client: Annotated[httpx.AsyncClient, Depends(get_http_client)],
+) -> LyricsSaveResponse:
+    """Save manually edited or synced UTF-8 lyrics beside the audio track and trigger scan."""
+    clean_id = validate_song_id(song_id)
+    normalized = _prepare_manual_lrc_content(payload.content)
+    new_status = _classify_lyrics(normalized)
+
+    creds = extract_credentials(request)
+    jwt_cache = get_jwt_cache(request)
+    _song, root, _audio_path, lrc_path = await resolve_navidrome_song_and_paths(
+        clean_id, creds, cfg, client, jwt_cache
+    )
+    local = read_local_lyrics(root, lrc_path)
+
+    if local.status != "missing" and not payload.overwrite:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=_manual_exists_detail(local),
+        )
+    if local.status == "synced" and new_status == "plain" and not payload.allow_downgrade:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Refusing to overwrite existing synced .lrc with plain lyrics; "
+                "set allow_downgrade=true to replace it."
+            ),
+        )
+
+    try:
+        _saved_text, size_bytes, overwritten = write_lrc_atomic(
+            lrc_path,
+            normalized,
+            force=payload.overwrite,
+            max_bytes=_MAX_MANUAL_LRC_BYTES,
+            too_large_status=status.HTTP_413_CONTENT_TOO_LARGE,
+            too_large_detail=(
+                f"Lyrics content exceeds maximum allowed size ({_MAX_MANUAL_LRC_BYTES} bytes)"
+            ),
+        )
+    except FileExistsError as exc:
+        latest_local = read_local_lyrics(root, lrc_path)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=_manual_exists_detail(latest_local),
+        ) from exc
+
+    try:
+        updated_at = _format_mtime(lrc_path.stat().st_mtime)
+    except OSError:
+        updated_at = datetime.now(tz=UTC).isoformat()
+
+    scanning, scan_count = await trigger_navidrome_scan(
+        settings=cfg,
+        http_client=client,
+        fallback_creds=creds,
+        full_scan=payload.full_scan,
+    )
+    return LyricsSaveResponse(
+        song_id=clean_id,
+        status=new_status,
+        saved=True,
+        overwritten=overwritten,
+        existing_status=local.status,
+        lrc_path=lrc_path.relative_to(root).as_posix(),
+        size_bytes=size_bytes,
+        updated_at=updated_at,
+        saved_by=user.username,
+        scan_triggered=True,
+        scanning=scanning,
+        scan_count=scan_count,
     )
 
 
