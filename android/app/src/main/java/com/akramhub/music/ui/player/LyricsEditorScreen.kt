@@ -92,7 +92,7 @@ data class LyricsEditorActions(
     val onSelectLine: (Int) -> Unit = {},
     val onStampLine: (Long) -> Unit = {},
     val onUndoStamp: () -> Unit = {},
-    val onNudgeLine: (Int, Long) -> Unit = {},
+    val onNudgeLine: (Int, Long) -> Unit = { _, _ -> },
     val onResetStamps: () -> Unit = {},
     val onOpenSyncPreview: () -> Unit = {},
     val onStepBack: () -> Unit = {},
