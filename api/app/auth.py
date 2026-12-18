@@ -69,13 +69,12 @@ def extract_credentials(request: Request) -> SubsonicCredentials:
     raise _unauthorized("Not authenticated")
 
 
-async def verify_navidrome_credentials(
+def build_subsonic_params(
     creds: SubsonicCredentials,
     settings: Settings,
-    http_client: httpx.AsyncClient,
-) -> AuthenticatedUser:
-    """Verify user credentials against Navidrome /rest/ping.view."""
-    ping_url = f"{settings.api_navidrome_url.rstrip('/')}/rest/ping.view"
+    extra: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """Build Subsonic query parameters for a Navidrome /rest/*.view request."""
     params: dict[str, str] = {
         "u": creds.username,
         "v": settings.api_subsonic_api_version,
@@ -89,6 +88,19 @@ async def verify_navidrome_credentials(
         params["s"] = creds.salt
     else:
         raise _unauthorized("Invalid credentials")
+    if extra:
+        params.update(extra)
+    return params
+
+
+async def verify_navidrome_credentials(
+    creds: SubsonicCredentials,
+    settings: Settings,
+    http_client: httpx.AsyncClient,
+) -> AuthenticatedUser:
+    """Verify user credentials against Navidrome /rest/ping.view."""
+    ping_url = f"{settings.api_navidrome_url.rstrip('/')}/rest/ping.view"
+    params = build_subsonic_params(creds, settings)
 
     try:
         response = await http_client.get(

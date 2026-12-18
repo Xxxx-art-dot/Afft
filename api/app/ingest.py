@@ -7,7 +7,7 @@ from pathlib import Path
 import httpx
 from fastapi import HTTPException, UploadFile, status
 
-from app.auth import SubsonicCredentials
+from app.auth import SubsonicCredentials, build_subsonic_params
 from app.config import Settings
 
 ALLOWED_AUDIO_EXTENSIONS = frozenset(
@@ -109,37 +109,17 @@ async def save_upload_file(
             tmp_path.unlink(missing_ok=True)
 
 
-async def trigger_navidrome_scan(
+async def _call_start_scan(
+    scan_url: str,
+    creds: SubsonicCredentials,
     settings: Settings,
     http_client: httpx.AsyncClient,
-    fallback_creds: SubsonicCredentials | None = None,
-) -> tuple[bool, int | None]:
-    """Trigger a Navidrome library scan via Subsonic /rest/startScan.view."""
-    admin_user = settings.navidrome_admin_user.strip()
-    admin_pass = settings.navidrome_admin_password.get_secret_value()
-
-    scan_url = f"{settings.api_navidrome_url.rstrip('/')}/rest/startScan.view"
-    params: dict[str, str] = {
-        "v": settings.api_subsonic_api_version,
-        "c": settings.api_subsonic_client_name,
-        "f": "json",
-    }
-    if admin_user and admin_pass and admin_user != "changeme" and admin_pass != "changeme":
-        params["u"] = admin_user
-        params["p"] = admin_pass
-    elif fallback_creds is not None:
-        params["u"] = fallback_creds.username
-        if fallback_creds.password is not None:
-            params["p"] = fallback_creds.password
-        elif fallback_creds.token is not None and fallback_creds.salt is not None:
-            params["t"] = fallback_creds.token
-            params["s"] = fallback_creds.salt
-    else:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Navidrome scan credentials are not configured",
-        )
-
+    *,
+    full_scan: bool,
+) -> tuple[bool, bool, int | None, int | None]:
+    """Send a single startScan request; returns (ok, scanning, scan_count, error_code)."""
+    extra = {"fullScan": "true"} if full_scan else None
+    params = build_subsonic_params(creds, settings, extra=extra)
     try:
         response = await http_client.get(
             scan_url,
@@ -152,6 +132,8 @@ async def trigger_navidrome_scan(
             detail="Navidrome scan service unavailable",
         ) from exc
 
+    if response.status_code in (401, 403):
+        return False, False, None, 40
     if response.status_code >= 500:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -174,13 +156,59 @@ async def trigger_navidrome_scan(
         ) from exc
 
     if subsonic_status != "ok":
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Navidrome rejected library scan request",
-        )
+        raw_error = subsonic.get("error")
+        err_code = raw_error.get("code") if isinstance(raw_error, dict) else None
+        parsed_code = int(err_code) if isinstance(err_code, int) else None
+        return False, False, None, parsed_code
 
     scan_status = subsonic.get("scanStatus") or {}
     scanning = bool(scan_status.get("scanning", True))
     raw_count = scan_status.get("count")
     scan_count = int(raw_count) if isinstance(raw_count, int) else None
+    return True, scanning, scan_count, None
+
+
+async def trigger_navidrome_scan(
+    settings: Settings,
+    http_client: httpx.AsyncClient,
+    fallback_creds: SubsonicCredentials | None = None,
+    *,
+    full_scan: bool = False,
+) -> tuple[bool, int | None]:
+    """Trigger a Navidrome library scan via Subsonic /rest/startScan.view."""
+    admin_user = settings.navidrome_admin_user.strip()
+    admin_pass = settings.navidrome_admin_password.get_secret_value()
+    scan_url = f"{settings.api_navidrome_url.rstrip('/')}/rest/startScan.view"
+
+    has_admin = bool(
+        admin_user and admin_pass and admin_user != "changeme" and admin_pass != "changeme"
+    )
+    if not has_admin and fallback_creds is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Navidrome scan credentials are not configured",
+        )
+
+    if has_admin:
+        admin_creds = SubsonicCredentials(username=admin_user, password=admin_pass)
+        ok, scanning, scan_count, err_code = await _call_start_scan(
+            scan_url, admin_creds, settings, http_client, full_scan=full_scan
+        )
+        if ok:
+            return scanning, scan_count
+        if err_code != 40 or fallback_creds is None:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Navidrome rejected library scan request",
+            )
+
+    assert fallback_creds is not None
+    ok, scanning, scan_count, _ = await _call_start_scan(
+        scan_url, fallback_creds, settings, http_client, full_scan=full_scan
+    )
+    if not ok:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Navidrome rejected library scan request",
+        )
     return scanning, scan_count

@@ -82,6 +82,9 @@ services:
       API_WORKERS: ${API_WORKERS:-1}
       API_MUSIC_DIR: ${API_MUSIC_DIR:-/music}
       API_MAX_UPLOAD_MB: ${API_MAX_UPLOAD_MB:-100}
+      API_LRCLIB_URL: ${API_LRCLIB_URL:-https://lrclib.net}
+      API_LRCLIB_TIMEOUT_SECONDS: ${API_LRCLIB_TIMEOUT_SECONDS:-10}
+      API_LRCLIB_USER_AGENT: ${API_LRCLIB_USER_AGENT:-AKRAM-HUB-Companion/0.1.0 (https://github.com/local/music-project; self-hosted)}
       NAVIDROME_ADMIN_USER: ${NAVIDROME_ADMIN_USER:-}
       NAVIDROME_ADMIN_PASSWORD: ${NAVIDROME_ADMIN_PASSWORD:-}
     volumes:

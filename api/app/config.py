@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     api_subsonic_api_version: str = "1.16.1"
     api_music_dir: Path = Path("/music")
     api_max_upload_mb: int = Field(default=100, ge=1, le=500)
+    api_lrclib_url: str = "https://lrclib.net"
+    api_lrclib_timeout_seconds: float = Field(default=10.0, gt=0.0, le=30.0)
+    api_lrclib_user_agent: str = (
+        "AKRAM-HUB-Companion/0.1.0 (https://github.com/local/music-project; self-hosted)"
+    )
+    api_lrclib_max_duration_diff_seconds: float = Field(default=15.0, ge=1.0, le=120.0)
     navidrome_admin_user: str = ""
     navidrome_admin_password: SecretStr = Field(default=SecretStr(""))
 

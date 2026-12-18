@@ -17,6 +17,7 @@ from app.auth import (
 )
 from app.config import Settings, get_settings
 from app.ingest import save_upload_file, trigger_navidrome_scan
+from app.lyrics import router as lyrics_router
 
 
 class HealthResponse(BaseModel):
@@ -123,6 +124,8 @@ def create_app(
             scanning=scanning,
             scan_count=scan_count,
         )
+
+    application.include_router(lyrics_router)
 
     return application
 
