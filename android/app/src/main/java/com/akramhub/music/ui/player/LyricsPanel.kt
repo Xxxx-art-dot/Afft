@@ -8,17 +8,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -59,7 +67,8 @@ fun LyricsPanel(
     onSeekTo: (Long) -> Unit,
     onRetry: () -> Unit,
     onFetch: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onEdit: () -> Unit = {}
 ) {
     val effectiveState = if (state.matchesSong(songId)) state else LyricsUiState.Loading(songId)
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -74,13 +83,15 @@ fun LyricsPanel(
                 lines = effectiveState.lines,
                 dominantDirection = effectiveState.dominantDirection,
                 positionMs = positionMs,
-                onSeekTo = onSeekTo
+                onSeekTo = onSeekTo,
+                onEdit = onEdit
             )
             is LyricsUiState.Plain -> PlainLyricsList(
                 songId = songId,
                 lines = effectiveState.lines,
                 dominantDirection = effectiveState.dominantDirection,
-                message = effectiveState.message
+                message = effectiveState.message,
+                onEdit = onEdit
             )
             is LyricsUiState.Instrumental -> LyricsMessageState(
                 title = stringResource(R.string.lyrics_instrumental_title),
@@ -90,13 +101,17 @@ fun LyricsPanel(
                 title = stringResource(R.string.lyrics_missing_title),
                 body = stringResource(R.string.lyrics_missing_body),
                 actionLabel = stringResource(R.string.lyrics_fetch_action),
-                onAction = onFetch
+                onAction = onFetch,
+                secondaryActionLabel = stringResource(R.string.lyrics_edit_sync_action),
+                onSecondaryAction = onEdit
             )
             is LyricsUiState.NotFound -> LyricsMessageState(
                 title = stringResource(R.string.lyrics_not_found_title),
                 body = stringResource(R.string.lyrics_not_found_body),
                 actionLabel = stringResource(R.string.action_retry),
-                onAction = onFetch
+                onAction = onFetch,
+                secondaryActionLabel = stringResource(R.string.lyrics_edit_sync_action),
+                onSecondaryAction = onEdit
             )
             is LyricsUiState.Error -> {
                 val detail = if (effectiveState.isAuthError) {
@@ -110,24 +125,14 @@ fun LyricsPanel(
     }
 }
 
-private fun LyricsUiState.matchesSong(songId: String): Boolean = when (this) {
-    is LyricsUiState.Idle -> false
-    is LyricsUiState.Loading -> this.songId == songId
-    is LyricsUiState.Synced -> this.songId == songId
-    is LyricsUiState.Plain -> this.songId == songId
-    is LyricsUiState.Instrumental -> this.songId == songId
-    is LyricsUiState.Missing -> this.songId == songId
-    is LyricsUiState.NotFound -> this.songId == songId
-    is LyricsUiState.Error -> this.songId == songId
-}
-
 @Composable
 private fun SyncedLyricsList(
     songId: String,
     lines: List<LyricLine>,
     dominantDirection: LyricDirection,
     positionMs: Long,
-    onSeekTo: (Long) -> Unit
+    onSeekTo: (Long) -> Unit,
+    onEdit: () -> Unit
 ) {
     val listState = rememberLazyListState()
     val activeIndex = remember(lines, positionMs) {
@@ -189,7 +194,7 @@ private fun SyncedLyricsList(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 48.dp, bottom = 128.dp),
+            contentPadding = PaddingValues(top = 56.dp, bottom = 128.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             itemsIndexed(
@@ -208,6 +213,12 @@ private fun SyncedLyricsList(
                 )
             }
         }
+        EditSyncButton(
+            onClick = onEdit,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 4.dp)
+        )
         if (autoScrollPaused && activeIndex in lines.indices) {
             FilledTonalButton(
                 onClick = {
@@ -265,7 +276,8 @@ private fun PlainLyricsList(
     songId: String,
     lines: List<String>,
     dominantDirection: LyricDirection,
-    message: String?
+    message: String?,
+    onEdit: () -> Unit
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(songId) {
@@ -276,12 +288,19 @@ private fun PlainLyricsList(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(
-            text = stringResource(R.string.lyrics_plain_notice),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = stringResource(R.string.lyrics_plain_notice),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            EditSyncButton(onClick = onEdit)
+        }
         if (!message.isNullOrBlank()) {
             Text(
                 text = message,
@@ -342,7 +361,9 @@ private fun LyricsMessageState(
     title: String,
     body: String,
     actionLabel: String? = null,
-    onAction: (() -> Unit)? = null
+    onAction: (() -> Unit)? = null,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -365,11 +386,42 @@ private fun LyricsMessageState(
                 Text(text = actionLabel)
             }
         }
+        if (secondaryActionLabel != null && onSecondaryAction != null) {
+            OutlinedButton(onClick = onSecondaryAction) {
+                Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = secondaryActionLabel)
+            }
+        }
     }
 }
 
 @Composable
-private fun rememberLineLayoutDirection(
+private fun EditSyncButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilledTonalButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+        modifier = modifier
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Edit,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.lyrics_edit_sync_action),
+            style = MaterialTheme.typography.labelLarge
+        )
+    }
+}
+
+@Composable
+internal fun rememberLineLayoutDirection(
     text: String,
     dominantDirection: LyricDirection
 ): LayoutDirection {

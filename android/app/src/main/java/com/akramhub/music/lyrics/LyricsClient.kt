@@ -17,4 +17,12 @@ interface LyricsClient {
         songId: String,
         force: Boolean = false
     ): Result<LyricsFetchDto>
+
+    suspend fun saveLyrics(
+        baseUrl: String,
+        username: String,
+        token: SubsonicToken,
+        songId: String,
+        request: LyricsSaveRequestDto
+    ): Result<LyricsSaveResponseDto>
 }

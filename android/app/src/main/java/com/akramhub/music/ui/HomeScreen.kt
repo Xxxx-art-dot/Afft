@@ -61,6 +61,7 @@ fun AkramHubRoot(
                 onSkipNext = playbackViewModel::skipToNext,
                 onSkipPrevious = playbackViewModel::skipToPrevious,
                 onSeekTo = playbackViewModel::seekTo,
+                onReadPlaybackPositionMs = playbackViewModel::currentPositionMs,
                 modifier = modifier
             )
         }

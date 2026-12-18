@@ -2,11 +2,15 @@ package com.akramhub.music
 
 import com.akramhub.music.auth.SubsonicToken
 import com.akramhub.music.lyrics.LyricsException
+import com.akramhub.music.lyrics.LyricsSaveRequestDto
 import com.akramhub.music.lyrics.RetrofitLyricsClient
 import java.io.IOException
 import java.net.SocketTimeoutException
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -14,7 +18,9 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -165,5 +171,99 @@ class RetrofitLyricsClientTest {
             .exceptionOrNull() as LyricsException.HttpError
         assertEquals(503, getErr.statusCode)
         assertEquals("LRCLIB unavailable", getErr.message)
+    }
+
+    @Test
+    fun saveLyricsSendsPutBodyWithAllFieldsAndParsesResponse() = runTest {
+        val responseBody = """
+            {
+              "song_id": "sg-1",
+              "status": "synced",
+              "saved": true,
+              "overwritten": false,
+              "existing_status": "missing",
+              "lrc_path": "track.lrc",
+              "size_bytes": 18,
+              "updated_at": "2026-12-18T10:15:00+00:00",
+              "saved_by": "AKRAM",
+              "scan_triggered": true,
+              "scanning": true,
+              "scan_count": 20
+            }
+        """.trimIndent()
+        val interceptor = LyricsRecordingInterceptor { req ->
+            jsonResponse(req, body = responseBody)
+        }
+        val client = createClient(interceptor)
+        val payload = LyricsSaveRequestDto(
+            content = "[00:01.00]سلام\n",
+            overwrite = true,
+            allowDowngrade = false,
+            fullScan = false
+        )
+
+        val dto = client.saveLyrics(baseUrl, "AKRAM", token, "sg-1", payload).getOrThrow()
+        assertEquals("synced", dto.status)
+        assertEquals("track.lrc", dto.lrcPath)
+        assertEquals("2026-12-18T10:15:00+00:00", dto.updatedAt)
+        assertTrue(dto.scanTriggered)
+
+        val request = interceptor.requests.single()
+        assertEquals("PUT", request.method)
+        assertEquals("/api/lyrics/sg-1", request.url.encodedPath)
+        assertEquals("AKRAM", request.header("X-Subsonic-User"))
+        assertEquals("deadbeef", request.header("X-Subsonic-Token"))
+        assertEquals("s123", request.header("X-Subsonic-Salt"))
+
+        val buffer = Buffer()
+        request.body?.writeTo(buffer)
+        val sent = json.parseToJsonElement(buffer.readUtf8()).jsonObject
+        assertEquals("[00:01.00]سلام\n", sent.getValue("content").jsonPrimitive.content)
+        assertTrue(sent.getValue("overwrite").jsonPrimitive.boolean)
+        assertFalse(sent.getValue("allow_downgrade").jsonPrimitive.boolean)
+        assertFalse(sent.getValue("full_scan").jsonPrimitive.boolean)
+    }
+
+    @Test
+    fun saveLyricsMapsErrorStatusCodesAndNetworkFailures() = runTest {
+        val payload = LyricsSaveRequestDto(
+            content = "plain\n",
+            overwrite = true,
+            allowDowngrade = false,
+            fullScan = false
+        )
+        val cases = listOf(
+            400 to "Lyrics content must not be empty",
+            404 to "Song not found in Navidrome",
+            409 to "set allow_downgrade=true to replace it.",
+            413 to "Lyrics content exceeds maximum allowed size (262144 bytes)"
+        )
+        for ((code, detail) in cases) {
+            val client = createClient(
+                LyricsRecordingInterceptor { req ->
+                    jsonResponse(req, code = code, body = """{"detail":"$detail"}""")
+                }
+            )
+            val err = client.saveLyrics(baseUrl, "AKRAM", token, "sg-1", payload)
+                .exceptionOrNull() as LyricsException.HttpError
+            assertEquals(code, err.statusCode)
+            assertEquals(detail, err.message)
+        }
+
+        val unauth = createClient(
+            LyricsRecordingInterceptor { req ->
+                jsonResponse(req, code = 401, body = """{"detail":"Not authenticated"}""")
+            }
+        )
+        assertTrue(
+            unauth.saveLyrics(baseUrl, "AKRAM", token, "sg-1", payload)
+                .exceptionOrNull() is LyricsException.Unauthorized
+        )
+
+        val offline = createClient(LyricsRecordingInterceptor { throw IOException("down") })
+        assertTrue(
+            offline.saveLyrics(baseUrl, "AKRAM", token, "sg-1", payload)
+                .exceptionOrNull() is LyricsException.NetworkError
+        )
     }
 }

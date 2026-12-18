@@ -16,5 +16,7 @@ interface PlaybackController {
 
     fun seekTo(positionMs: Long)
 
+    fun currentPositionMs(): Long = state.value.positionMs
+
     fun stopAndClear()
 }

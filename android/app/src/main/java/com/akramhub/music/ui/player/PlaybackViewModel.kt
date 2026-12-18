@@ -33,6 +33,8 @@ class PlaybackViewModel @Inject constructor(private val controller: PlaybackCont
         controller.seekTo(positionMs)
     }
 
+    fun currentPositionMs(): Long = controller.currentPositionMs()
+
     fun stopAndClear() {
         controller.stopAndClear()
     }

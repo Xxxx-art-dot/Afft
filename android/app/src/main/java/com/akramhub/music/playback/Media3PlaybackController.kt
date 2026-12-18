@@ -2,6 +2,7 @@ package com.akramhub.music.playback
 
 import android.content.ComponentName
 import android.content.Context
+import android.os.Looper
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -145,6 +146,16 @@ class Media3PlaybackController @Inject constructor(@ApplicationContext context: 
                 _state.update { it.copy(positionMs = target) }
             }
         }
+    }
+
+    override fun currentPositionMs(): Long {
+        val active = controller ?: return _state.value.positionMs
+        if (!active.isConnected || Looper.myLooper() != Looper.getMainLooper()) {
+            return _state.value.positionMs
+        }
+        val song = queueManager.state.currentSong
+        val duration = effectiveDurationMs(active.duration, song?.durationSeconds ?: 0)
+        return clampSeekPositionMs(active.currentPosition, duration)
     }
 
     override fun stopAndClear() {

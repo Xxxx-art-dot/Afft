@@ -21,14 +21,16 @@ sealed interface LyricsDocument {
         val songId: String,
         val lines: List<LyricLine>,
         val source: LyricsSource = LyricsSource.LOCAL,
-        val lrcPath: String? = null
+        val lrcPath: String? = null,
+        val updatedAt: String? = null
     ) : LyricsDocument
 
     data class Plain(
         val songId: String,
         val text: String,
         val source: LyricsSource = LyricsSource.LOCAL,
-        val message: String? = null
+        val message: String? = null,
+        val updatedAt: String? = null
     ) : LyricsDocument
 
     data class Instrumental(val songId: String, val message: String? = null) : LyricsDocument
@@ -44,11 +46,33 @@ sealed interface LyricsDocument {
     ) : LyricsDocument
 }
 
+data class SavedLyrics(
+    val songId: String,
+    val status: String,
+    val lrcPath: String,
+    val sizeBytes: Int,
+    val updatedAt: String,
+    val overwritten: Boolean,
+    val existingStatus: String,
+    val scanTriggered: Boolean,
+    val document: LyricsDocument
+)
+
 sealed class LyricsException(message: String, cause: Throwable? = null) :
     IllegalStateException(message, cause) {
     class NotAuthenticated : LyricsException("Not signed in")
 
     class Unauthorized(detail: String = "Invalid username or password") : LyricsException(detail)
+
+    class ValidationError(detail: String) : LyricsException(detail)
+
+    class NotFound(detail: String) : LyricsException(detail)
+
+    class PayloadTooLarge(detail: String) : LyricsException(detail)
+
+    class DowngradeRequired(detail: String) : LyricsException(detail)
+
+    class Conflict(detail: String) : LyricsException(detail)
 
     class HttpError(val statusCode: Int, detail: String) : LyricsException(detail)
 
@@ -94,4 +118,38 @@ data class LyricsFetchDto(
     val plainLyrics: String? = null,
     val message: String? = null,
     val detail: String? = null
+)
+
+@Serializable
+data class LyricsSaveRequestDto(
+    val content: String,
+    val overwrite: Boolean,
+    @SerialName("allow_downgrade")
+    val allowDowngrade: Boolean,
+    @SerialName("full_scan")
+    val fullScan: Boolean
+)
+
+@Serializable
+data class LyricsSaveResponseDto(
+    @SerialName("song_id")
+    val songId: String,
+    val status: String,
+    val saved: Boolean = true,
+    val overwritten: Boolean = false,
+    @SerialName("existing_status")
+    val existingStatus: String = "missing",
+    @SerialName("lrc_path")
+    val lrcPath: String,
+    @SerialName("size_bytes")
+    val sizeBytes: Int,
+    @SerialName("updated_at")
+    val updatedAt: String,
+    @SerialName("saved_by")
+    val savedBy: String,
+    @SerialName("scan_triggered")
+    val scanTriggered: Boolean = false,
+    val scanning: Boolean = false,
+    @SerialName("scan_count")
+    val scanCount: Int? = null
 )

@@ -56,7 +56,10 @@ fun NowPlayingScreen(
     onLoadLyrics: (String) -> Unit,
     onRetryLyrics: () -> Unit,
     onFetchLyrics: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    editorState: LyricsEditorUiState? = null,
+    editorActions: LyricsEditorActions = LyricsEditorActions(),
+    onReadPlaybackPositionMs: () -> Long = { state.positionMs }
 ) {
     var showLyrics by rememberSaveable { mutableStateOf(false) }
     val song = state.currentSong
@@ -65,6 +68,21 @@ fun NowPlayingScreen(
         if (showLyrics && song != null) {
             onLoadLyrics(song.id)
         }
+    }
+
+    if (editorState != null) {
+        val editedSongTitle = state.queue.firstOrNull { it.id == editorState.songId }?.title
+        LyricsEditorScreen(
+            state = editorState,
+            songTitle = editedSongTitle,
+            playbackState = state,
+            onReadPositionMs = onReadPlaybackPositionMs,
+            onTogglePlayPause = onTogglePlayPause,
+            onSeekTo = onSeekTo,
+            actions = editorActions,
+            modifier = modifier
+        )
+        return
     }
 
     Scaffold(
@@ -121,6 +139,7 @@ fun NowPlayingScreen(
                 onSeekTo = onSeekTo,
                 onRetryLyrics = onRetryLyrics,
                 onFetchLyrics = { onFetchLyrics(song.id) },
+                onEditLyrics = { editorActions.onOpen(song.id) },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -142,6 +161,7 @@ private fun NowPlayingContent(
     onSeekTo: (Long) -> Unit,
     onRetryLyrics: () -> Unit,
     onFetchLyrics: () -> Unit,
+    onEditLyrics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -157,6 +177,7 @@ private fun NowPlayingContent(
                 onSeekTo = onSeekTo,
                 onRetry = onRetryLyrics,
                 onFetch = onFetchLyrics,
+                onEdit = onEditLyrics,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()

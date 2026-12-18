@@ -8,10 +8,23 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
 
+private const val HTTP_BAD_REQUEST = 400
+private const val HTTP_NOT_FOUND = 404
+private const val HTTP_CONFLICT = 409
+private const val HTTP_PAYLOAD_TOO_LARGE = 413
+
 interface LyricsRepository {
     suspend fun getLyrics(songId: String): Result<LyricsDocument>
 
     suspend fun fetchLyrics(songId: String, force: Boolean = false): Result<LyricsDocument>
+
+    suspend fun saveLyrics(
+        songId: String,
+        content: String,
+        overwrite: Boolean = true,
+        allowDowngrade: Boolean = false,
+        fullScan: Boolean = false
+    ): Result<SavedLyrics>
 }
 
 @Singleton
@@ -50,6 +63,54 @@ class DefaultLyricsRepository @Inject constructor(
         }
     }
 
+    override suspend fun saveLyrics(
+        songId: String,
+        content: String,
+        overwrite: Boolean,
+        allowDowngrade: Boolean,
+        fullScan: Boolean
+    ): Result<SavedLyrics> {
+        val trimmedId = songId.trim()
+        if (trimmedId.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Song ID must not be blank"))
+        }
+        val normalized = LrcFormatter.normalizeText(content)
+        if ('\u0000' in content) {
+            return Result.failure(
+                LyricsException.ValidationError("Lyrics content must not contain null bytes")
+            )
+        }
+        if (normalized.isBlank()) {
+            return Result.failure(
+                LyricsException.ValidationError("Lyrics content must not be empty")
+            )
+        }
+        if (LrcFormatter.utf8ByteCount(content) > MAX_MANUAL_LRC_BYTES) {
+            return Result.failure(
+                LyricsException.PayloadTooLarge("Lyrics exceed the 256 KiB limit")
+            )
+        }
+        val request = LyricsSaveRequestDto(
+            content = content,
+            overwrite = overwrite,
+            allowDowngrade = allowDowngrade,
+            fullScan = fullScan
+        )
+        return withSession { session, token ->
+            val raw = client.saveLyrics(
+                baseUrl = session.serverUrl,
+                username = session.username,
+                token = token,
+                songId = trimmedId,
+                request = request
+            )
+            raw.fold(
+                onSuccess = { dto -> runCatching { mapSaveDto(trimmedId, content, dto) } },
+                onFailure = { error -> Result.failure(mapSaveError(error)) }
+            )
+        }
+    }
+
     private suspend fun <T> withSession(
         block: suspend (session: StoredSession, token: SubsonicToken) -> Result<T>
     ): Result<T> {
@@ -69,16 +130,25 @@ class DefaultLyricsRepository @Inject constructor(
                         songId = songId,
                         lines = lines,
                         source = LyricsSource.LOCAL,
-                        lrcPath = dto.lrcPath
+                        lrcPath = dto.lrcPath,
+                        updatedAt = dto.updatedAt
                     )
                 } else if (!content.isNullOrBlank()) {
-                    LyricsDocument.Plain(songId = songId, text = content.trim())
+                    LyricsDocument.Plain(
+                        songId = songId,
+                        text = content.trim(),
+                        updatedAt = dto.updatedAt
+                    )
                 } else {
                     LyricsDocument.Missing(songId = songId)
                 }
             }
             "plain" -> if (!content.isNullOrBlank()) {
-                LyricsDocument.Plain(songId = songId, text = content.trim())
+                LyricsDocument.Plain(
+                    songId = songId,
+                    text = content.trim(),
+                    updatedAt = dto.updatedAt
+                )
             } else {
                 LyricsDocument.Missing(songId = songId)
             }
@@ -128,5 +198,69 @@ class DefaultLyricsRepository @Inject constructor(
             )
             else -> throw LyricsException.ParseError("Unknown lyrics fetch status: ${dto.status}")
         }
+    }
+
+    private fun mapSaveDto(
+        songId: String,
+        content: String,
+        dto: LyricsSaveResponseDto
+    ): SavedLyrics {
+        val status = dto.status.lowercase()
+        val document = when (status) {
+            "synced" -> {
+                val lines = LrcParser.parse(content)
+                if (lines.isEmpty()) {
+                    throw LyricsException.ParseError("Server returned synced status with no lines")
+                }
+                LyricsDocument.Synced(
+                    songId = songId,
+                    lines = lines,
+                    source = LyricsSource.LOCAL,
+                    lrcPath = dto.lrcPath,
+                    updatedAt = dto.updatedAt
+                )
+            }
+            "plain" -> LyricsDocument.Plain(
+                songId = songId,
+                text = LrcFormatter.normalizeText(content).trim(),
+                source = LyricsSource.LOCAL,
+                updatedAt = dto.updatedAt
+            )
+            else -> throw LyricsException.ParseError("Unknown lyrics save status: ${dto.status}")
+        }
+        return SavedLyrics(
+            songId = songId,
+            status = status,
+            lrcPath = dto.lrcPath,
+            sizeBytes = dto.sizeBytes,
+            updatedAt = dto.updatedAt,
+            overwritten = dto.overwritten,
+            existingStatus = dto.existingStatus,
+            scanTriggered = dto.scanTriggered,
+            document = document
+        )
+    }
+
+    private fun mapSaveError(error: Throwable): Throwable {
+        if (error !is LyricsException.HttpError) return error
+        val detail = error.message?.takeIf { it.isNotBlank() } ?: "Lyrics request failed"
+        return when (error.statusCode) {
+            HTTP_BAD_REQUEST -> LyricsException.ValidationError(detail)
+            HTTP_NOT_FOUND -> LyricsException.NotFound(detail)
+            HTTP_PAYLOAD_TOO_LARGE -> LyricsException.PayloadTooLarge(detail)
+            HTTP_CONFLICT -> if (isDowngradeConflict(detail)) {
+                LyricsException.DowngradeRequired(detail)
+            } else {
+                LyricsException.Conflict(detail)
+            }
+            else -> error
+        }
+    }
+
+    private fun isDowngradeConflict(detail: String): Boolean {
+        if (detail.contains("allow_downgrade", ignoreCase = true)) return true
+        val mentionsSynced = detail.contains("synced", ignoreCase = true)
+        val mentionsPlain = detail.contains("plain", ignoreCase = true)
+        return mentionsSynced && mentionsPlain
     }
 }

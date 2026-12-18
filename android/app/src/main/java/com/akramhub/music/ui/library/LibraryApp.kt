@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import com.akramhub.music.ui.HomeScreen
 import com.akramhub.music.ui.HomeUiState
 import com.akramhub.music.ui.common.CoverArtViewModel
 import com.akramhub.music.ui.common.LocalCoverArtUrlResolver
+import com.akramhub.music.ui.player.LyricsEditorActions
 import com.akramhub.music.ui.player.LyricsViewModel
 import com.akramhub.music.ui.player.MiniPlayerBar
 import com.akramhub.music.ui.player.NowPlayingScreen
@@ -70,6 +72,7 @@ fun LibraryApp(
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onReadPlaybackPositionMs: () -> Long = { playbackState.positionMs },
     coverArtViewModel: CoverArtViewModel = hiltViewModel()
 ) {
     val navController = rememberNavController()
@@ -122,6 +125,7 @@ fun LibraryApp(
                 onSkipNext = onSkipNext,
                 onSkipPrevious = onSkipPrevious,
                 onSeekTo = onSeekTo,
+                onReadPlaybackPositionMs = onReadPlaybackPositionMs,
                 modifier = Modifier
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding)
@@ -183,6 +187,7 @@ private fun LibraryNavHost(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    onReadPlaybackPositionMs: () -> Long,
     modifier: Modifier = Modifier
 ) {
     val openAccount: () -> Unit = {
@@ -245,6 +250,28 @@ private fun LibraryNavHost(
         composable(LibraryRoutes.NOW_PLAYING) {
             val lyricsViewModel: LyricsViewModel = hiltViewModel()
             val lyricsState by lyricsViewModel.state.collectAsStateWithLifecycle()
+            val editorState by lyricsViewModel.editorState.collectAsStateWithLifecycle()
+            val editorActions = remember(lyricsViewModel) {
+                LyricsEditorActions(
+                    onOpen = lyricsViewModel::openEditor,
+                    onTextChange = lyricsViewModel::updateEditorText,
+                    onStartSync = lyricsViewModel::startTapToSync,
+                    onOpenPlainPreview = lyricsViewModel::openPlainPreview,
+                    onSelectLine = lyricsViewModel::selectSyncLine,
+                    onStampLine = lyricsViewModel::stampNextLine,
+                    onUndoStamp = lyricsViewModel::undoLastStamp,
+                    onNudgeLine = lyricsViewModel::nudgeLine,
+                    onResetStamps = lyricsViewModel::resetStamps,
+                    onOpenSyncPreview = lyricsViewModel::openSyncPreview,
+                    onStepBack = lyricsViewModel::stepBackInEditor,
+                    onRequestClose = lyricsViewModel::requestCloseEditor,
+                    onCancelDiscard = lyricsViewModel::cancelDiscardEditor,
+                    onConfirmDiscard = lyricsViewModel::confirmDiscardEditor,
+                    onSave = lyricsViewModel::saveEditorLyrics,
+                    onConfirmDowngrade = lyricsViewModel::confirmDowngradeAndSave,
+                    onDismissDowngrade = lyricsViewModel::dismissDowngradePrompt
+                )
+            }
             NowPlayingScreen(
                 state = playbackState,
                 lyricsState = lyricsState,
@@ -255,7 +282,10 @@ private fun LibraryNavHost(
                 onSeekTo = onSeekTo,
                 onLoadLyrics = lyricsViewModel::loadLyrics,
                 onRetryLyrics = lyricsViewModel::retry,
-                onFetchLyrics = lyricsViewModel::fetchLyrics
+                onFetchLyrics = lyricsViewModel::fetchLyrics,
+                editorState = editorState,
+                editorActions = editorActions,
+                onReadPlaybackPositionMs = onReadPlaybackPositionMs
             )
         }
     }
