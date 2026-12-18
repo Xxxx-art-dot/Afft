@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -46,6 +47,7 @@ import com.akramhub.music.ui.HomeScreen
 import com.akramhub.music.ui.HomeUiState
 import com.akramhub.music.ui.common.CoverArtViewModel
 import com.akramhub.music.ui.common.LocalCoverArtUrlResolver
+import com.akramhub.music.ui.player.LyricsViewModel
 import com.akramhub.music.ui.player.MiniPlayerBar
 import com.akramhub.music.ui.player.NowPlayingScreen
 
@@ -241,13 +243,19 @@ private fun LibraryNavHost(
             )
         }
         composable(LibraryRoutes.NOW_PLAYING) {
+            val lyricsViewModel: LyricsViewModel = hiltViewModel()
+            val lyricsState by lyricsViewModel.state.collectAsStateWithLifecycle()
             NowPlayingScreen(
                 state = playbackState,
+                lyricsState = lyricsState,
                 onNavigateBack = { navController.popBackStack() },
                 onTogglePlayPause = onTogglePlayPause,
                 onSkipNext = onSkipNext,
                 onSkipPrevious = onSkipPrevious,
-                onSeekTo = onSeekTo
+                onSeekTo = onSeekTo,
+                onLoadLyrics = lyricsViewModel::loadLyrics,
+                onRetryLyrics = lyricsViewModel::retry,
+                onFetchLyrics = lyricsViewModel::fetchLyrics
             )
         }
     }

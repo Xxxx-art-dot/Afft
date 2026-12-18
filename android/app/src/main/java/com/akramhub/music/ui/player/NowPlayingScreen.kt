@@ -24,9 +24,11 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,13 +47,26 @@ import com.akramhub.music.ui.common.formatDurationMs
 @Composable
 fun NowPlayingScreen(
     state: PlaybackState,
+    lyricsState: LyricsUiState,
     onNavigateBack: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    onLoadLyrics: (String) -> Unit,
+    onRetryLyrics: () -> Unit,
+    onFetchLyrics: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    val song = state.currentSong
+
+    LaunchedEffect(song?.id, showLyrics) {
+        if (showLyrics && song != null) {
+            onLoadLyrics(song.id)
+        }
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -64,11 +79,31 @@ fun NowPlayingScreen(
                             contentDescription = stringResource(R.string.player_collapse)
                         )
                     }
+                },
+                actions = {
+                    if (song != null) {
+                        IconButton(onClick = { showLyrics = !showLyrics }) {
+                            val label = if (showLyrics) {
+                                R.string.lyrics_hide
+                            } else {
+                                R.string.lyrics_show
+                            }
+                            val tint = if (showLyrics) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                LocalContentColor.current
+                            }
+                            Icon(
+                                painter = painterResource(R.drawable.ic_lyrics),
+                                contentDescription = stringResource(label),
+                                tint = tint
+                            )
+                        }
+                    }
                 }
             )
         }
     ) { innerPadding ->
-        val song = state.currentSong
         if (song == null) {
             EmptyView(
                 message = stringResource(R.string.player_nothing_playing),
@@ -78,10 +113,14 @@ fun NowPlayingScreen(
             NowPlayingContent(
                 song = song,
                 state = state,
+                showLyrics = showLyrics,
+                lyricsState = lyricsState,
                 onTogglePlayPause = onTogglePlayPause,
                 onSkipNext = onSkipNext,
                 onSkipPrevious = onSkipPrevious,
                 onSeekTo = onSeekTo,
+                onRetryLyrics = onRetryLyrics,
+                onFetchLyrics = { onFetchLyrics(song.id) },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
@@ -95,10 +134,14 @@ fun NowPlayingScreen(
 private fun NowPlayingContent(
     song: SubsonicSong,
     state: PlaybackState,
+    showLyrics: Boolean,
+    lyricsState: LyricsUiState,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    onRetryLyrics: () -> Unit,
+    onFetchLyrics: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -106,24 +149,38 @@ private fun NowPlayingContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center
-        ) {
-            PlayerArtwork(
-                coverArtId = song.coverArtId,
-                title = song.title,
-                sizePx = 600,
-                iconSize = 72.dp,
-                cornerRadius = 16.dp,
+        if (showLyrics) {
+            LyricsPanel(
+                songId = song.id,
+                positionMs = state.positionMs,
+                state = lyricsState,
+                onSeekTo = onSeekTo,
+                onRetry = onRetryLyrics,
+                onFetch = onFetchLyrics,
                 modifier = Modifier
-                    .sizeIn(maxWidth = 340.dp, maxHeight = 340.dp)
-                    .aspectRatio(1f)
+                    .weight(1f)
+                    .fillMaxWidth()
             )
+        } else {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                PlayerArtwork(
+                    coverArtId = song.coverArtId,
+                    title = song.title,
+                    sizePx = 600,
+                    iconSize = 72.dp,
+                    cornerRadius = 16.dp,
+                    modifier = Modifier
+                        .sizeIn(maxWidth = 340.dp, maxHeight = 340.dp)
+                        .aspectRatio(1f)
+                )
+            }
         }
-        TrackMetadata(song = song, state = state)
+        TrackMetadata(song = song, state = state, compact = showLyrics)
         ProgressSection(
             songId = song.id,
             positionMs = state.positionMs,
@@ -141,16 +198,21 @@ private fun NowPlayingContent(
 }
 
 @Composable
-private fun TrackMetadata(song: SubsonicSong, state: PlaybackState) {
+private fun TrackMetadata(song: SubsonicSong, state: PlaybackState, compact: Boolean = false) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        val titleStyle = if (compact) {
+            MaterialTheme.typography.titleLarge
+        } else {
+            MaterialTheme.typography.headlineSmall
+        }
         Text(
             text = song.title,
-            style = MaterialTheme.typography.headlineSmall,
-            maxLines = 2,
+            style = titleStyle,
+            maxLines = if (compact) 1 else 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
         )

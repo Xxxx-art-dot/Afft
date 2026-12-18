@@ -66,4 +66,19 @@
     <string name="player_unknown_artist">Unknown artist</string>
     <string name="player_nothing_playing">Nothing playing right now</string>
     <string name="player_queue_position">Track %1$d of %2$d</string>
+
+    <string name="lyrics_show">Show lyrics</string>
+    <string name="lyrics_hide">Show artwork</string>
+    <string name="lyrics_loading">Loading lyrics…</string>
+    <string name="lyrics_fetching">Fetching lyrics from LRCLIB…</string>
+    <string name="lyrics_missing_title">No lyrics saved yet</string>
+    <string name="lyrics_missing_body">Search LRCLIB to fetch synced lyrics for this track.</string>
+    <string name="lyrics_fetch_action">Fetch lyrics</string>
+    <string name="lyrics_not_found_title">No lyrics found</string>
+    <string name="lyrics_not_found_body">LRCLIB had no matching lyrics. The manual tap-to-sync editor is coming in step 5.3.</string>
+    <string name="lyrics_instrumental_title">Instrumental track</string>
+    <string name="lyrics_instrumental_body">This track is marked as instrumental and has no lyrics.</string>
+    <string name="lyrics_plain_notice">Plain lyrics (not synced)</string>
+    <string name="lyrics_follow_playback">Follow playback</string>
+    <string name="lyrics_auth_error_hint">Try signing out and back in from Account if this persists.</string>
 </resources>

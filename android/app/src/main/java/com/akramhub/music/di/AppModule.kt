@@ -12,6 +12,10 @@ import com.akramhub.music.auth.CryptoCipher
 import com.akramhub.music.auth.EncryptedDataStoreSessionRepository
 import com.akramhub.music.auth.RetrofitAuthGateway
 import com.akramhub.music.auth.SessionRepository
+import com.akramhub.music.lyrics.DefaultLyricsRepository
+import com.akramhub.music.lyrics.LyricsClient
+import com.akramhub.music.lyrics.LyricsRepository
+import com.akramhub.music.lyrics.RetrofitLyricsClient
 import com.akramhub.music.playback.Media3PlaybackController
 import com.akramhub.music.playback.PlaybackController
 import com.akramhub.music.subsonic.DefaultSubsonicRepository
@@ -86,6 +90,18 @@ abstract class SubsonicBindingsModule {
     @Binds
     @Singleton
     abstract fun bindSubsonicRepository(impl: DefaultSubsonicRepository): SubsonicRepository
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class LyricsBindingsModule {
+    @Binds
+    @Singleton
+    abstract fun bindLyricsClient(impl: RetrofitLyricsClient): LyricsClient
+
+    @Binds
+    @Singleton
+    abstract fun bindLyricsRepository(impl: DefaultLyricsRepository): LyricsRepository
 }
 
 @Module
